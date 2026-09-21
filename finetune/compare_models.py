@@ -62,6 +62,11 @@ def summarize(name, res):
             "sec_per_q": round(sum(x["sec"] for x in ok) / n, 1),
             "tok_per_s": round(sum(x["ntok"] for x in ok) / max(1e-9, sum(x["sec"] for x in ok)), 1)}
 
+def free_port():
+    import socket
+    with socket.socket() as k:
+        k.bind(("127.0.0.1", 0)); return k.getsockname()[1]
+
 def gid(name):
     try: return subprocess.check_output(["getent", "group", name], text=True).split(":")[2]
     except Exception: return None
@@ -90,7 +95,7 @@ def start_server(m, port, ctx):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--models", default="models.json"); ap.add_argument("--test", default="test_eval.jsonl")
-    ap.add_argument("--n", type=int, default=150); ap.add_argument("--port", type=int, default=8090)
+    ap.add_argument("--n", type=int, default=150); ap.add_argument("--port", type=int, default=0, help="0 = pick a free port automatically")
     ap.add_argument("--ctx", type=int, default=8192); ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--endpoint"); ap.add_argument("--name", default="running-model"); ap.add_argument("--mode", default="none")
     ap.add_argument("--out", default="comparison")
@@ -103,7 +108,7 @@ def main():
         print(f"\n=== {m['name']} ({len(rows)} questions)", flush=True)
         started = False
         try:
-            base = m.get("endpoint") or start_server(m, a.port, a.ctx); started = not m.get("endpoint")
+            base = m.get("endpoint") or start_server(m, a.port or free_port(), a.ctx); started = not m.get("endpoint")
             res = run_model(m["name"], base, m.get("mode", "none"), rows, a.workers)
             table.append(summarize(m["name"], res)); detail[m["name"]] = res
             print(table[-1], flush=True)
