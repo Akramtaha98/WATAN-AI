@@ -31,3 +31,12 @@ frontend/dist/
 .unlazy/
 .unlazy-hook-state.json
 .vercel
+
+# ---- Fine-tuning artifacts ----
+finetune/*.jsonl
+finetune/*.npy
+finetune/comparison*
+finetune/eval_*.csv
+finetune/lora_*/
+finetune/qwen_dbp_gguf_export/
+finetune/outputs_*/

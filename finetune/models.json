@@ -1,0 +1,6 @@
+[
+  {"name": "qwen3-8b",            "hf": "Qwen/Qwen3-8B-GGUF:Q5_K_M", "mode": "no_think"},
+  {"name": "qwen3-8b-think",      "hf": "Qwen/Qwen3-8B-GGUF:Q5_K_M", "mode": "think"},
+  {"name": "malaysian-qwen2.5-7b-instruct", "hf": "FILL: GGUF repo of mesolitica/Malaysian-Qwen2.5-7B-Instruct, e.g. user/repo:Q5_K_M", "mode": "none"},
+  {"name": "malaysian-qwen2.5-7b-reasoning", "hf": "FILL: GGUF repo of mesolitica/Malaysian-Qwen2.5-7B-Dialect-Reasoning-GRPO, e.g. user/repo:Q5_K_M", "mode": "none"}
+]
