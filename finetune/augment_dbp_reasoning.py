@@ -118,7 +118,7 @@ def main():
     ap.add_argument("--variants_per_record", type=int, default=2)
     ap.add_argument("--base_url", default=os.environ.get("OPENAI_BASE_URL", "http://localhost:8000/v1"))
     ap.add_argument("--api_key", default=os.environ.get("OPENAI_API_KEY", "EMPTY"))
-    ap.add_argument("--model", default="Qwen/Qwen2.5-72B-Instruct")
+    ap.add_argument("--model", default="Qwen/Qwen2.5-72B-Instruct", help="teacher model - should be BIGGER/stronger than the Qwen3-14B student being trained, e.g. Qwen2.5-72B-Instruct, Qwen3-235B-A22B, or DeepSeek-R1")
     ap.add_argument("--temperature", type=float, default=0.7)
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--seed", type=int, default=3407)

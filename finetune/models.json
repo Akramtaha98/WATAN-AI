@@ -1,6 +1,8 @@
 [
-  {"name": "qwen3-8b",            "hf": "Qwen/Qwen3-8B-GGUF:Q5_K_M", "mode": "no_think"},
-  {"name": "qwen3-8b-think",      "hf": "Qwen/Qwen3-8B-GGUF:Q5_K_M", "mode": "think"},
+  {"name": "qwen3-8b-no_think",             "hf": "Qwen/Qwen3-8B-GGUF:Q5_K_M",  "mode": "no_think"},
+  {"name": "qwen3-14b-no_think",            "hf": "Qwen/Qwen3-14B-GGUF:Q5_K_M", "mode": "no_think"},
+  {"name": "qwen3-14b-think",               "hf": "Qwen/Qwen3-14B-GGUF:Q5_K_M", "mode": "think"},
   {"name": "malaysian-qwen2.5-7b-instruct", "hf": "FILL: GGUF repo of mesolitica/Malaysian-Qwen2.5-7B-Instruct, e.g. user/repo:Q5_K_M", "mode": "none"},
-  {"name": "malaysian-qwen2.5-7b-reasoning", "hf": "FILL: GGUF repo of mesolitica/Malaysian-Qwen2.5-7B-Dialect-Reasoning-GRPO, e.g. user/repo:Q5_K_M", "mode": "none"}
+  {"name": "malaysian-qwen2.5-7b-reasoning", "hf": "FILL: GGUF repo of mesolitica/Malaysian-Qwen2.5-7B-Dialect-Reasoning-GRPO, e.g. user/repo:Q5_K_M", "mode": "none"},
+  {"name": "qwen3-14b-dbp-finetuned",       "hf": "FILL: your own GGUF repo/path after training, e.g. user/qwen-dbp-14b:Q5_K_M", "mode": "none"}
 ]

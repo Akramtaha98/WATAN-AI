@@ -10,6 +10,18 @@ Data files (`*.jsonl`, `*.npy`, exports) are NOT committed - regenerate them wit
 
 ## RTX 5090 sandbox -> H200 cluster workflow
 
+### Model: Qwen3-14B
+
+`train_qwen3_unsloth.py` now defaults to `unsloth/Qwen3-14B` (was 8B) - more reasoning capacity for
+the `<think>` grammar-analysis task, while still fitting both machines:
+- RTX 5090 (32GB): default `--load_in_4bit 1` (QLoRA), ~10-14GB VRAM - fine for smoke tests.
+- H200 (141GB): pass `--load_in_4bit 0` (16-bit LoRA, no bitsandbytes) - `submit_h200.sh` already does this.
+Pass `--model_name unsloth/Qwen3-8B` to fall back to 8B if 14B is ever too slow to iterate on.
+
+The **teacher** model in `augment_dbp_reasoning.py --model` (used only to *generate* the dataset,
+never trained) should stay bigger/stronger than the 14B student - e.g. `Qwen2.5-72B-Instruct`,
+`Qwen3-235B-A22B`, or DeepSeek-R1 - so its reasoning is worth distilling into the smaller model.
+
 1. **Sandbox (RTX 5090):** build the template dataset, then optionally enrich it with a stronger teacher model.
    ```
    python build_train_data.py --export ../export --out . --max-train 6000
