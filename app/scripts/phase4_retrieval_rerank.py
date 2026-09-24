@@ -61,6 +61,7 @@ class RAGConfig:
         "LMSTUDIO_BASE_URL", "http://host.docker.internal:1234/v1/"
     )
     lmstudio_model: str = os.getenv("LMSTUDIO_MODEL", "Qwen/Qwen3-8B")
+    lmstudio_api_key: str = os.getenv("LMSTUDIO_API_KEY", "")
     lmstudio_timeout_s: int = _env_int("LMSTUDIO_TIMEOUT_S", 120)
 
 
@@ -209,6 +210,7 @@ def generate_hyde_lmstudio(query: str, cfg: RAGConfig = CFG) -> str:
         response = requests.post(
             cfg.lmstudio_base_url.rstrip("/") + "/chat/completions",
             json=payload,
+            headers={"Authorization": f"Bearer {cfg.lmstudio_api_key}"} if cfg.lmstudio_api_key else None,
             timeout=cfg.lmstudio_timeout_s,
         )
         response.raise_for_status()

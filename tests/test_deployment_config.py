@@ -28,8 +28,11 @@ class DeploymentConfigurationTests(unittest.TestCase):
         self.assertIn("unsloth/Qwen3-14B", compose)
         self.assertIn("--enable-lora", compose)
         self.assertIn("FINETUNED_MODEL_ALIAS", compose)
+        self.assertIn("--api-key", compose)
+        self.assertIn("FINETUNED_API_KEY", compose)
         self.assertIn("/models/warisan-adapter", compose)
         self.assertIn("LMSTUDIO_MODEL:", compose)
+        self.assertIn("LMSTUDIO_API_KEY:", compose)
 
     def test_container_builds_react_and_serves_it_with_fastapi(self):
         dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")

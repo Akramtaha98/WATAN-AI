@@ -73,6 +73,11 @@ To use an adapter elsewhere, set an absolute path for that one command:
 FINETUNED_ADAPTER_PATH=/shared/models/qwen_dbp_reasoning_final/adapter ./scripts/run_finetuned.sh
 ```
 
+Before the lab server is exposed to the internet, copy
+`.env.finetuned.example` to `.env.finetuned`, replace `FINETUNED_API_KEY` with a
+long random token, and pass that file to Compose. The vLLM endpoint and the
+local chatbot then use the same bearer token.
+
 The fine-tuned Compose stack mounts the adapter read-only, starts vLLM with
 `--enable-lora`, and requests the adapter as `warisan-qwen3-14b-ft`. The original
 AMD/Vulkan deployment remains available through `./deploy.sh` for merged GGUF models.

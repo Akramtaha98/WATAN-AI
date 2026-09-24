@@ -17,13 +17,17 @@ required_compose = (
     "FINETUNED_MODEL_ALIAS",
     "/models/warisan-adapter",
     "FINETUNED_ADAPTER_PATH",
+    "FINETUNED_API_KEY",
     "LMSTUDIO_MODEL:",
+    "LMSTUDIO_API_KEY:",
 )
 missing = [token for token in required_compose if token not in compose]
 if "verify_checkpoint_artifact.py" not in runner:
     missing.append("runner checkpoint verification")
 if "FINETUNED_ADAPTER_PATH=" not in env_example:
     missing.append("adapter environment documentation")
+if "FINETUNED_API_KEY=" not in env_example:
+    missing.append("adapter API authentication documentation")
 if missing:
     print("SERVING CONFIG INVALID: " + ", ".join(missing), file=sys.stderr)
     raise SystemExit(1)

@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 from typing import Literal, Optional
 from urllib.error import URLError
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from fastapi import FastAPI, HTTPException
 from fastapi.concurrency import run_in_threadpool
@@ -60,9 +60,11 @@ app = FastAPI(
 def health() -> dict:
     chroma_path = Path(os.getenv("CHROMA_PERSIST_DIR", "/app/data/chroma_db")) / "chroma.sqlite3"
     llm_url = os.getenv("LMSTUDIO_BASE_URL", "http://llm:8080/v1/").rstrip("/") + "/models"
+    llm_api_key = os.getenv("LMSTUDIO_API_KEY", "")
     llm_ready = False
     try:
-        with urlopen(llm_url, timeout=2) as response:  # nosec B310 - configured internal endpoint
+        headers = {"Authorization": f"Bearer {llm_api_key}"} if llm_api_key else {}
+        with urlopen(Request(llm_url, headers=headers), timeout=2) as response:  # nosec B310 - configured internal endpoint
             llm_ready = response.status == 200
     except (OSError, URLError):
         pass

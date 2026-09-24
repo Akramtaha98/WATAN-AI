@@ -1,6 +1,6 @@
 # Gates: trained adapter website integration
 
-OWNS: api/**, app/**, frontend/**, scripts/**, README.md, package.json, vercel.json, GATES.md
+OWNS: api/**, app/**, frontend/**, scripts/**, README.md, package.json, vercel.json, docker-compose.finetuned.yml, .env.finetuned.example, tests/**, GATES.md
 
 Scope: validate the supplied Qwen3 adapter, connect the chatbot to an adapter-serving backend, and prove the existing website remains deployable and honest about model availability.
 
@@ -22,12 +22,12 @@ Scope: validate the supplied Qwen3 adapter, connect the chatbot to an adapter-se
 - [x] G3: frontend and API regression tests pass after integration
   CHECK: npm run verify
   EXPECT: built in
-  EVIDENCE: exit=0; shell=/bin/sh; cwd=/Users/akramtaha/Work/Project/Warisan/warisan_project; path=d3b2d8083fb8/27 entries; EXPECT=matched; output-sha256=b88e85153f9f9c386a79efb30c1cae33313116f590bd1f00c7f8e1da889969bb; output-bytes=7948
+  EVIDENCE: exit=0; shell=/bin/sh; cwd=/Users/akramtaha/Work/Project/Warisan/warisan_project; path=d3b2d8083fb8/27 entries; EXPECT=matched; output-sha256=31f8f57ccade4406074740f03c72f48b6e51e10a41b433285c1a866048fe4c53; output-bytes=7950
 
 - [x] G4: the production website build succeeds with the adapter integration
   CHECK: npm run build
   EXPECT: built in
-  EVIDENCE: exit=0; shell=/bin/sh; cwd=/Users/akramtaha/Work/Project/Warisan/warisan_project; path=d3b2d8083fb8/27 entries; EXPECT=matched; output-sha256=ad0cc7e99921409919805ebd5d513dad935441be843d3d5fe1a8bc0007be0ad4; output-bytes=1009
+  EVIDENCE: exit=0; shell=/bin/sh; cwd=/Users/akramtaha/Work/Project/Warisan/warisan_project; path=d3b2d8083fb8/27 entries; EXPECT=matched; output-sha256=6986424dd817921c758fea1dd5b6933ea2a08c99b227574853949f98fdd6db7e; output-bytes=1009
 
 - [ ] G5: a real inference request completes against the trained Qwen3-14B adapter
   EVIDENCE: pending

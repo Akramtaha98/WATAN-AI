@@ -114,6 +114,7 @@ def call_lmstudio(prompt: str, question_type: str = "general") -> str:
     response = requests.post(
         CFG.lmstudio_base_url.rstrip("/") + "/chat/completions",
         json=payload,
+        headers={"Authorization": f"Bearer {CFG.lmstudio_api_key}"} if CFG.lmstudio_api_key else None,
         timeout=CFG.lmstudio_timeout_s,
     )
     response.raise_for_status()
