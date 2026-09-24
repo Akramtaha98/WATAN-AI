@@ -36,8 +36,8 @@ async function callQwen(messages, {
     const response = await fetcher(url, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...headers,
       },
       signal: AbortSignal.timeout(timeoutMs),
@@ -202,7 +202,9 @@ export function classifyQuestion(question, matches = [], isFollowUp = false) {
   const topMatch = matches[0];
   let complexity = 0;
   if (/\b(bandingkan|betulkan|baiki|jelaskan|terangkan|tukarkan|susun|mengapakah)\b/i.test(value)) complexity += 2;
+  if (/\b(tatabahasa|sintaksis|morfologi|huraikan sebab)\b/i.test(value)) complexity += 2;
   if (/\b(kemudian|serta jelaskan|semua kesalahan|lebih tepat|perbezaannya)\b/i.test(value)) complexity += 2;
+  if (/\batau\b/i.test(value)) complexity += 1;
   if ((value.match(/\b(dan|serta|atau)\b/g) || []).length >= 2) complexity += 1;
   if (value.length >= 120) complexity += 1;
   if (topMatch?.difficulty === "hard" || topMatch?.category?.startsWith("penaakulan_")) complexity += 3;
@@ -295,6 +297,14 @@ export async function createChatResponse(body, options = {}) {
   const useOpenRouter = Boolean(env.OPENROUTER_API_KEY);
   const gatewayToken = options.token || env.AI_GATEWAY_API_KEY || env.VERCEL_OIDC_TOKEN;
   const providers = [];
+  if (env.FINETUNED_API_BASE) {
+    providers.push({
+      name: "warisan-qwen3-finetuned",
+      token: env.FINETUNED_API_KEY || "",
+      model: env.FINETUNED_MODEL || "warisan-qwen3-14b-ft",
+      url: `${String(env.FINETUNED_API_BASE).replace(/\/+$/, "")}/chat/completions`,
+    });
+  }
   if (useOpenRouter) {
     providers.push({
       name: "openrouter-free",

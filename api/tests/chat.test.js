@@ -170,6 +170,37 @@ test("OpenRouter uses the free Qwen3 model when its key is configured", async ()
   assert.equal(calls[0].options.headers.Authorization, "Bearer free-test-key");
 });
 
+test("the trained Warisan adapter endpoint takes priority and keeps reasoning private", async () => {
+  const calls = [];
+  const fetcher = async (url, options) => {
+    calls.push({ url, options, body: JSON.parse(options.body) });
+    return calls.length === 1
+      ? response("<think>private adapter reasoning</think>‘Saya ialah Hakim’ ialah bentuk yang tepat sebelum frasa nama.")
+      : response('{"overall":95,"grounding":97,"relevance":96,"completeness":91,"language":95}');
+  };
+
+  const result = await createChatResponse(
+    { question: "Saya adalah Hakim atau Saya ialah Hakim? Jelaskan." },
+    {
+      fetcher,
+      env: {
+        FINETUNED_API_BASE: "https://model.example.test/v1/",
+        FINETUNED_API_KEY: "private-model-token",
+        FINETUNED_MODEL: "warisan-qwen3-14b-ft",
+        OPENROUTER_API_KEY: "backup-key",
+      },
+    },
+  );
+
+  assert.equal(calls[0].url, "https://model.example.test/v1/chat/completions");
+  assert.equal(calls[0].body.model, "warisan-qwen3-14b-ft");
+  assert.equal(calls[0].options.headers.Authorization, "Bearer private-model-token");
+  assert.equal(result.provider, "warisan-qwen3-finetuned");
+  assert.equal(result.model, "warisan-qwen3-14b-ft");
+  assert.doesNotMatch(result.answer, /private adapter reasoning|<think>/i);
+  assert.equal(result.thinking_mode, "deep");
+});
+
 test("empty thinking responses are retried before returning the final answer", async () => {
   let calls = 0;
   const fetcher = async (_url, options) => {

@@ -1,38 +1,35 @@
-# Gates: fine-tuned Qwen3 checkpoint integration
+# Gates: trained adapter website integration
 
-OWNS: checkpoints/**, scripts/**, app/**, frontend/**, api/**, docker-compose*.yml, .env*.example, .gitignore, README.md, GATES.md
+OWNS: api/**, app/**, frontend/**, scripts/**, README.md, package.json, vercel.json, GATES.md
 
-Scope: Validate the fine-tuned Qwen3-14B artifact, wire it into Warisan serving, safely separate private reasoning from final answers, and prove local inference and regressions.
+Scope: validate the supplied Qwen3 adapter, connect the chatbot to an adapter-serving backend, and prove the existing website remains deployable and honest about model availability.
 
 - [x] G0: this completion ledger contains meaningful runnable outcomes
   CHECK: node /Users/akramtaha/.agents/skills/unlazy/scripts/gate-lint.mjs GATES.md
   EXPECT: LINT OK
   EVIDENCE: exit=0; shell=/bin/sh; cwd=/Users/akramtaha/Work/Project/Warisan/warisan_project; path=d3b2d8083fb8/27 entries; EXPECT=matched; output-sha256=48630b7361dd44ee870917b12c3d19b9d7bdea738aaca16bb04d4cab83b772d2; output-bytes=8
 
-- [ ] G1: the selected checkpoint contains a loadable adapter or model artifact and matches its serving configuration
-  CHECK: python3 scripts/verify_checkpoint_artifact.py
-  EXPECT: CHECKPOINT ARTIFACT VERIFIED
+- [x] G1: the supplied adapter is structurally valid and its required base model is identified
+  CHECK: node scripts/verify-adapter-integration.mjs --adapter /Users/akramtaha/Downloads/adapter --check-adapter
+  EXPECT: ADAPTER VALIDATION PASSED
+  EVIDENCE: exit=0; shell=/bin/sh; cwd=/Users/akramtaha/Work/Project/Warisan/warisan_project; path=d3b2d8083fb8/27 entries; EXPECT=matched; output-sha256=7914864a88a7c3eeaff440019bd9a54a9bc8c30523e5503a8de594165bddfdd6; output-bytes=26
+
+- [x] G2: the production API can route generation to the configured trained-model service without exposing private reasoning
+  CHECK: node scripts/verify-adapter-integration.mjs --check-api-routing
+  EXPECT: ADAPTER API ROUTING PASSED
+  EVIDENCE: exit=0; shell=/bin/sh; cwd=/Users/akramtaha/Work/Project/Warisan/warisan_project; path=d3b2d8083fb8/27 entries; EXPECT=matched; output-sha256=0b6bb0453967330741aef0ce15d0fd049f49f978cda70755a0ca92b8681d1b5f; output-bytes=27
+
+- [x] G3: frontend and API regression tests pass after integration
+  CHECK: npm run verify
+  EXPECT: built in
+  EVIDENCE: exit=0; shell=/bin/sh; cwd=/Users/akramtaha/Work/Project/Warisan/warisan_project; path=d3b2d8083fb8/27 entries; EXPECT=matched; output-sha256=b88e85153f9f9c386a79efb30c1cae33313116f590bd1f00c7f8e1da889969bb; output-bytes=7948
+
+- [x] G4: the production website build succeeds with the adapter integration
+  CHECK: npm run build
+  EXPECT: built in
+  EVIDENCE: exit=0; shell=/bin/sh; cwd=/Users/akramtaha/Work/Project/Warisan/warisan_project; path=d3b2d8083fb8/27 entries; EXPECT=matched; output-sha256=ad0cc7e99921409919805ebd5d513dad935441be843d3d5fe1a8bc0007be0ad4; output-bytes=1009
+
+- [ ] G5: a real inference request completes against the trained Qwen3-14B adapter
   EVIDENCE: pending
 
-- [x] G2: reasoning parsing removes raw private thought from the user answer and produces a safe summary contract
-  CHECK: python3 scripts/test_checkpoint_inference.py --self-test
-  EXPECT: REASONING PARSER VERIFIED
-  EVIDENCE: exit=0; shell=/bin/sh; cwd=/Users/akramtaha/Work/Project/Warisan/warisan_project; path=d3b2d8083fb8/27 entries; EXPECT=matched; output-sha256=433722e35235c262757019100a100d328a1beedad54bc11466a992d34fbad867; output-bytes=26
-
-- [ ] G3: the configured fine-tuned model answers the standard DBP grammar question without missing-token or memory errors
-  CHECK: python3 scripts/test_checkpoint_inference.py
-  EXPECT: CHECKPOINT INFERENCE VERIFIED
-  EVIDENCE: pending
-
-- [x] G4: the complete Warisan regression and production-build smoke suite passes
-  CHECK: ./smoke-test.sh
-  EXPECT: SMOKE TEST PASSED
-  EVIDENCE: exit=0; shell=/bin/sh; cwd=/Users/akramtaha/Work/Project/Warisan/warisan_project; path=d3b2d8083fb8/27 entries; EXPECT=matched; output-sha256=7c4911998ef0f9239420d843bfae1d6dd5715537cc7a3f12b3e83c7fe755c06f; output-bytes=13403
-
-- [x] G5: local launch configuration resolves to the newly selected fine-tuned model artifact
-  CHECK: python3 scripts/verify_serving_config.py
-  EXPECT: SERVING CONFIG VERIFIED
-  EVIDENCE: exit=0; shell=/bin/sh; cwd=/Users/akramtaha/Work/Project/Warisan/warisan_project; path=d3b2d8083fb8/27 entries; EXPECT=matched; output-sha256=4e3146c4151063f3643ce5fb8cca04393f64f851c9e2c4bdca3fc09d74452b2a; output-bytes=24
-
-ABANDON: G1 origin/finetune-pipeline contains no adapter config or weight file and explicitly ignores finetune/checkpoints/, so artifact validation requires the trained files from the GPU machine.
-ABANDON: G3 no validated adapter or running fine-tuned endpoint exists in this workspace, so live checkpoint inference cannot be truthfully executed here.
+ABANDON: G5 this Apple Silicon host has no NVIDIA runtime, Docker service, or running adapter endpoint; live inference requires the lab GPU PC to serve the validated adapter and provide its authenticated HTTPS /v1 URL.

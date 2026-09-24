@@ -48,6 +48,18 @@ The adapter config must name `unsloth/Qwen3-14B` as its base model. Validate it:
 python3 scripts/verify_checkpoint_artifact.py
 ```
 
+For the adapter currently copied to this Mac, use:
+
+```bash
+python3 scripts/verify_checkpoint_artifact.py --adapter "$HOME/Downloads/adapter"
+```
+
+This is a 14B LoRA adapter, not a complete standalone model. It must be loaded
+on an NVIDIA GPU machine together with its base model. Vercel cannot load the
+490 MB adapter or run Qwen3-14B inside a serverless function; the public website
+therefore calls the GPU model server through its OpenAI-compatible HTTPS `/v1`
+endpoint.
+
 Launch the complete local API and chatbot on an NVIDIA machine with Docker and
 the NVIDIA Container Toolkit:
 
@@ -297,6 +309,21 @@ For the free OpenRouter test path, add `OPENROUTER_API_KEY` in the Vercel projec
 environment. Vercel deployments can alternatively authenticate AI Gateway
 through the deployment's OIDC token or an `AI_GATEWAY_API_KEY`. Optionally set
 `QWEN_MODEL` to another model supported by the selected provider.
+
+To make the public website use the fine-tuned adapter instead, expose the vLLM
+server from the GPU lab machine through an authenticated HTTPS reverse proxy or
+tunnel, then configure these Vercel environment variables:
+
+```text
+FINETUNED_API_BASE=https://your-secure-model-host.example/v1
+FINETUNED_API_KEY=<a-long-private-bearer-token>
+FINETUNED_MODEL=warisan-qwen3-14b-ft
+```
+
+The fine-tuned endpoint is always tried first. OpenRouter/Vercel AI Gateway is
+used only as a backup, followed by the local QA dataset when no model provider
+is available. Never expose the raw vLLM port publicly without TLS and access
+control, and never put `FINETUNED_API_KEY` in frontend source code.
 
 The Vercel demo supports up to six recent user/assistant messages so short
 follow-ups such as `contoh pula?` can be interpreted using the current

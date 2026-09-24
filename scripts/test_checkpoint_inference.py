@@ -37,7 +37,7 @@ def self_test() -> None:
     print("REASONING PARSER VERIFIED")
 
 
-def request_inference(endpoint: str, model: str, timeout: int) -> dict:
+def request_inference(endpoint: str, model: str, timeout: int, api_key: str = "") -> dict:
     body = json.dumps({
         "model": model,
         "temperature": 0.2,
@@ -54,10 +54,13 @@ def request_inference(endpoint: str, model: str, timeout: int) -> dict:
             {"role": "user", "content": QUESTION},
         ],
     }).encode("utf-8")
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
     request = Request(
         endpoint.rstrip("/") + "/chat/completions",
         data=body,
-        headers={"Content-Type": "application/json"},
+        headers=headers,
         method="POST",
     )
     try:
@@ -76,6 +79,7 @@ def main() -> None:
     parser.add_argument("--endpoint", default=os.getenv("CHECKPOINT_API_BASE", DEFAULT_ENDPOINT))
     parser.add_argument("--model", default=os.getenv("FINETUNED_MODEL_ALIAS", DEFAULT_MODEL))
     parser.add_argument("--timeout", type=int, default=180)
+    parser.add_argument("--api-key", default=os.getenv("CHECKPOINT_API_KEY", ""))
     args = parser.parse_args()
     if args.self_test:
         self_test()
@@ -83,7 +87,7 @@ def main() -> None:
 
     print(f"Question: {QUESTION}")
     try:
-        payload = request_inference(args.endpoint, args.model, args.timeout)
+        payload = request_inference(args.endpoint, args.model, args.timeout, args.api_key)
         raw = str(payload["choices"][0]["message"].get("content") or "")
         parsed = parse_model_response(raw)
         if not parsed.final_answer:
@@ -106,4 +110,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-
