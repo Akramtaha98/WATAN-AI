@@ -40,3 +40,4 @@ finetune/eval_*.csv
 finetune/lora_*/
 finetune/qwen_dbp_gguf_export/
 finetune/outputs_*/
+finetune/checkpoints/
