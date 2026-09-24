@@ -54,14 +54,15 @@ def _source_previews(contexts: Iterable[str]) -> list[Dict[str, Any]]:
 
 def build_chat_response(
     question: str,
-    answerer: Callable[[str], Dict[str, Any]],
+    answerer: Callable[[str, str], Dict[str, Any]],
+    reasoning_mode: str = "auto",
 ) -> Dict[str, Any]:
     normalized = normalize_question(question)
     # BGE models and the local GGUF server are expensive shared resources. Keep
     # one in-process retrieval/generation job active at a time to avoid memory
     # spikes and thread-safety surprises on the lab workstation.
     with _ANSWER_LOCK:
-        result = answerer(normalized) or {}
+        result = answerer(normalized, reasoning_mode) or {}
     answer = str(result.get("answer") or "").strip()
     if not answer:
         raise RuntimeError("Model tidak menghasilkan jawapan.")
@@ -76,6 +77,15 @@ def build_chat_response(
         "expanded": bool(result.get("expanded", debug.get("expanded", False))),
         "question_type": result.get("question_type") or debug.get("question_type") or "general",
         "thinking_mode": result.get("thinking_mode") or debug.get("thinking_mode") or "direct",
+        "reasoning_requested": bool(
+            result.get("reasoning_requested", debug.get("reasoning_requested", False))
+        ),
+        "reasoning_trace_captured": bool(
+            result.get("reasoning_trace_captured", debug.get("reasoning_trace_captured", False))
+        ),
+        "reasoning_summary": list(
+            result.get("reasoning_summary", debug.get("reasoning_summary", [])) or []
+        )[:4],
         "sources": _source_previews(contexts),
     }
 

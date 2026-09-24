@@ -353,6 +353,15 @@ function Message({ message }) {
               )}
             </div>
             <SourceList sources={message.meta.sources} />
+            {message.meta.reasoningSummary?.length > 0 && (
+              <details className="reasoning-summary">
+                <summary><Sparkles size={14} /> Ringkasan penaakulan</summary>
+                <ol>
+                  {message.meta.reasoningSummary.map((step) => <li key={step}>{step}</li>)}
+                </ol>
+                <small>Ringkasan proses yang selamat; pemikiran dalaman mentah tidak dipaparkan.</small>
+              </details>
+            )}
             <div className="translation-section">
               <button className="translate-button" onClick={handleTranslation} disabled={translating} aria-expanded={translationOpen}>
                 {translating ? <LoaderCircle className="translate-spinner" size={14} /> : <Languages size={14} />}

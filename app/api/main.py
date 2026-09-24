@@ -31,6 +31,7 @@ from phase5_generation import answer_question  # noqa: E402
 
 class ChatRequest(BaseModel):
     question: str = Field(min_length=2, max_length=2000)
+    reasoning_mode: Literal["auto", "deep"] = "auto"
 
 
 class FeedbackRequest(BaseModel):
@@ -80,7 +81,9 @@ def health() -> dict:
 @app.post("/api/chat")
 async def chat(request: ChatRequest) -> dict:
     try:
-        return await run_in_threadpool(build_chat_response, request.question, answer_question)
+        return await run_in_threadpool(
+            build_chat_response, request.question, answer_question, request.reasoning_mode
+        )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:

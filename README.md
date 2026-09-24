@@ -27,6 +27,54 @@ This is a **DBP language-advisory assistant**, not a general-purpose knowledge b
 Qwen3 improves Malay generation and reasoning, but it is not allowed to invent an
 answer when the DBP collection does not support one.
 
+### Fine-tuned Qwen3-14B adapter
+
+The NVIDIA deployment can serve the `unsloth/Qwen3-14B` base model with the
+Warisan PEFT/LoRA adapter through vLLM. Checkpoint binaries are intentionally
+ignored by Git, so copying the trained artifact is a required deployment step.
+
+Place the adapter at:
+
+```text
+finetune/checkpoints/latest/adapter/
+├── adapter_config.json
+├── adapter_model.safetensors
+└── tokenizer_config.json       # optional when the base tokenizer is unchanged
+```
+
+The adapter config must name `unsloth/Qwen3-14B` as its base model. Validate it:
+
+```bash
+python3 scripts/verify_checkpoint_artifact.py
+```
+
+Launch the complete local API and chatbot on an NVIDIA machine with Docker and
+the NVIDIA Container Toolkit:
+
+```bash
+./scripts/run_finetuned.sh
+```
+
+To use an adapter elsewhere, set an absolute path for that one command:
+
+```bash
+FINETUNED_ADAPTER_PATH=/shared/models/qwen_dbp_reasoning_final/adapter ./scripts/run_finetuned.sh
+```
+
+The fine-tuned Compose stack mounts the adapter read-only, starts vLLM with
+`--enable-lora`, and requests the adapter as `warisan-qwen3-14b-ft`. The original
+AMD/Vulkan deployment remains available through `./deploy.sh` for merged GGUF models.
+
+After the model is ready, run the standard grammar inference check:
+
+```bash
+python3 scripts/test_checkpoint_inference.py
+```
+
+Raw `<think>...</think>` content is parsed and removed from the answer. The API and
+UI expose only a short, user-safe summary of verification stages; private model
+chain-of-thought is never returned to the browser.
+
 ### Feedback learning
 
 The useful/not-useful controls form a transparent, per-user feedback loop:

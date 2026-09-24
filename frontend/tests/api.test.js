@@ -3,7 +3,14 @@ import test from "node:test";
 import { askQuestion, normalizeChatResponse, sendFeedback, translateAnswer } from "../src/lib/api.js";
 
 test("normalizes optional reasoning metadata", () => {
-  const result = normalizeChatResponse({ answer: "  Jawapan.  ", thinking_mode: "thinking", fallback_used: true, provider: "local-dataset-fallback" });
+  const result = normalizeChatResponse({
+    answer: "  Jawapan.  ",
+    thinking_mode: "thinking",
+    reasoning_trace_captured: true,
+    reasoning_summary: ["Memahami soalan", "Menyemak bukti"],
+    fallback_used: true,
+    provider: "local-dataset-fallback",
+  });
   assert.equal(result.answer, "Jawapan.");
   assert.equal(result.thinkingMode, "thinking");
   assert.deepEqual(result.sources, []);
@@ -11,6 +18,8 @@ test("normalizes optional reasoning metadata", () => {
   assert.equal(result.qualityScore, null);
   assert.equal(result.fallbackUsed, true);
   assert.equal(result.provider, "local-dataset-fallback");
+  assert.equal(result.reasoningTraceCaptured, true);
+  assert.deepEqual(result.reasoningSummary, ["Memahami soalan", "Menyemak bukti"]);
 });
 
 test("chat request uses the same-origin JSON API", async () => {

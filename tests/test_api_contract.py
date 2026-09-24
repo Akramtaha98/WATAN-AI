@@ -20,7 +20,8 @@ class ApiContractTests(unittest.TestCase):
         self.assertEqual(normalize_question("  Apakah   maksud kata?  "), "Apakah maksud kata?")
 
     def test_chat_response_exposes_safe_reasoning_metadata_and_source_previews(self):
-        def answerer(question):
+        def answerer(question, reasoning_mode):
+            self.assertEqual(reasoning_mode, "deep")
             return {
                 "answer": "Ialah dan adalah mempunyai fungsi yang berbeza.",
                 "top_score": 1.72,
@@ -28,12 +29,16 @@ class ApiContractTests(unittest.TestCase):
                 "expanded": True,
                 "question_type": "comparison",
                 "thinking_mode": "thinking",
+                "reasoning_trace_captured": True,
+                "reasoning_summary": ["Memahami soalan", "Menyemak bukti"],
                 "retrieved_contexts": ["Ialah hadir di hadapan frasa nama. " * 20],
             }
 
-        result = build_chat_response("Beza ialah dan adalah?", answerer)
+        result = build_chat_response("Beza ialah dan adalah?", answerer, "deep")
         self.assertEqual(result["thinking_mode"], "thinking")
         self.assertEqual(result["question_type"], "comparison")
+        self.assertTrue(result["reasoning_trace_captured"])
+        self.assertEqual(result["reasoning_summary"], ["Memahami soalan", "Menyemak bukti"])
         self.assertTrue(result["used_hyde"])
         self.assertEqual(len(result["sources"]), 1)
         self.assertLessEqual(len(result["sources"][0]["preview"]), 321)
@@ -41,7 +46,7 @@ class ApiContractTests(unittest.TestCase):
 
     def test_empty_model_answer_is_a_service_error(self):
         with self.assertRaisesRegex(RuntimeError, "tidak menghasilkan"):
-            build_chat_response("Soalan lengkap", lambda _question: {"answer": ""})
+            build_chat_response("Soalan lengkap", lambda _question, _mode: {"answer": ""})
 
     def test_feedback_is_appended_with_formula_injection_protection(self):
         with tempfile.TemporaryDirectory() as directory:

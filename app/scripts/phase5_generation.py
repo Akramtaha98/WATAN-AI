@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
-import re
+import sys
+from pathlib import Path
 from typing import Any, Dict
 
 import requests
 
 from phase4_retrieval_rerank import CFG, format_context, phase4_get_context_chunks
+
+API_DIR = Path(__file__).resolve().parents[1] / "api"
+if str(API_DIR) not in sys.path:
+    sys.path.insert(0, str(API_DIR))
+from reasoning import parse_model_response, safe_reasoning_summary  # noqa: E402
 
 
 NOT_FOUND = "Maaf, maklumat tidak ditemui dalam dokumen rujukan yang ada."
@@ -86,18 +92,13 @@ def build_type_instruction(question_type: str) -> str:
 
 
 def _strip_private_reasoning(text: str) -> str:
-    if re.search(r"<think>", text or "", flags=re.IGNORECASE) and not re.search(
-        r"</think>", text or "", flags=re.IGNORECASE
-    ):
-        return ""
-    cleaned = re.sub(
-        r"<think>.*?</think>", "", text or "", flags=re.DOTALL | re.IGNORECASE
-    )
-    return re.sub(r"^\s*</think>\s*", "", cleaned, flags=re.IGNORECASE).strip()
+    return parse_model_response(text).final_answer
 
 
-def call_lmstudio(prompt: str, question_type: str = "general") -> str:
-    thinking = _needs_reasoning(question_type)
+def call_lmstudio(
+    prompt: str, question_type: str = "general", force_thinking: bool = False
+) -> str:
+    thinking = force_thinking or _needs_reasoning(question_type)
     thinking_mode = "/think" if thinking else "/no_think"
     payload = {
         "model": CFG.lmstudio_model,
@@ -119,13 +120,22 @@ def call_lmstudio(prompt: str, question_type: str = "general") -> str:
     )
     response.raise_for_status()
     message = response.json()["choices"][0]["message"]
-    answer = _strip_private_reasoning(message.get("content", ""))
+    parsed = parse_model_response(message.get("content", ""))
+    answer = parsed.final_answer
     if not answer:
         raise RuntimeError("Model tidak menghasilkan jawapan akhir selepas proses penaakulan.")
+    call_lmstudio.last_reasoning_metadata = {
+        "reasoning_trace_captured": parsed.reasoning_present,
+        "reasoning_trace_complete": parsed.reasoning_complete,
+        "reasoning_summary": safe_reasoning_summary(question_type, parsed.reasoning_present),
+    }
     return answer
 
 
-def generate_answer(user_query: str) -> Dict[str, Any]:
+call_lmstudio.last_reasoning_metadata = {}
+
+
+def generate_answer(user_query: str, reasoning_mode: str = "auto") -> Dict[str, Any]:
     final_chunks, debug = phase4_get_context_chunks(user_query)
     if debug.get("prevalidation_failed") and debug.get("prevalidation_answer"):
         return {
@@ -155,7 +165,9 @@ SOALAN PENGGUNA:
 {user_query}
 
 Jawab hanya selepas menyemak sokongan dalam KONTEKS."""
-    answer = call_lmstudio(prompt, question_type)
+    force_thinking = reasoning_mode == "deep"
+    answer = call_lmstudio(prompt, question_type, force_thinking=force_thinking)
+    reasoning_metadata = dict(getattr(call_lmstudio, "last_reasoning_metadata", {}) or {})
     contexts = [chunk.get("document", "") for chunk in final_chunks]
     context_doc_ids = [
         (chunk.get("metadata") or {}).get("doc_id", chunk.get("id", ""))
@@ -168,13 +180,15 @@ Jawab hanya selepas menyemak sokongan dalam KONTEKS."""
         "debug": {
             **debug,
             "question_type": question_type,
-            "thinking_mode": "thinking" if _needs_reasoning(question_type) else "direct",
+            "thinking_mode": "thinking" if force_thinking or _needs_reasoning(question_type) else "direct",
+            "reasoning_requested": force_thinking,
+            **reasoning_metadata,
         },
     }
 
 
-def answer_question(question: str) -> Dict[str, Any]:
-    result = generate_answer(question)
+def answer_question(question: str, reasoning_mode: str = "auto") -> Dict[str, Any]:
+    result = generate_answer(question, reasoning_mode=reasoning_mode)
     debug = result.get("debug", {}) or {}
     return {
         "answer": result.get("answer", ""),
@@ -183,6 +197,9 @@ def answer_question(question: str) -> Dict[str, Any]:
         "expanded": debug.get("expanded"),
         "question_type": debug.get("question_type"),
         "thinking_mode": debug.get("thinking_mode"),
+        "reasoning_requested": bool(debug.get("reasoning_requested", False)),
+        "reasoning_trace_captured": bool(debug.get("reasoning_trace_captured", False)),
+        "reasoning_summary": debug.get("reasoning_summary") or [],
         "retrieved_contexts": result.get("contexts", []),
         "debug": debug,
     }

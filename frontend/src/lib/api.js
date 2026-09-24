@@ -15,6 +15,8 @@ export function normalizeChatResponse(payload) {
     expanded: Boolean(payload?.expanded),
     questionType: payload?.question_type || "general",
     thinkingMode: payload?.thinking_mode || "direct",
+    reasoningTraceCaptured: Boolean(payload?.reasoning_trace_captured),
+    reasoningSummary: Array.isArray(payload?.reasoning_summary) ? payload.reasoning_summary.slice(0, 4) : [],
     reasoningRequested: Boolean(payload?.reasoning_requested),
     fallbackUsed: Boolean(payload?.fallback_used),
     feedbackMemoryUsed: Number.isFinite(Number(payload?.feedback_memory_used)) ? Number(payload.feedback_memory_used) : 0,

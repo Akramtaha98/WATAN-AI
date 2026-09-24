@@ -239,6 +239,11 @@ button:focus-visible, textarea:focus-visible {
 .source-item > span { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px; background: var(--mint); color: var(--forest); font-size: 9px; font-weight: 800; }
 .source-item p { margin: 0; color: #6a7b73; font-size: 10px; line-height: 1.5; }
 
+.reasoning-summary { margin-top: 9px; padding: 10px 12px; border: 1px solid rgba(217,157,54,.2); border-radius: 12px; background: rgba(252,246,230,.65); }
+.reasoning-summary summary { display: flex; align-items: center; gap: 6px; color: #765317; font-size: 10px; font-weight: 800; cursor: pointer; }
+.reasoning-summary ol { display: grid; gap: 5px; margin: 10px 0 8px; padding-left: 23px; color: #5f6f67; font-size: 10px; line-height: 1.45; }
+.reasoning-summary small { color: #929b96; font-size: 8.5px; }
+
 .translation-section { margin-top: 9px; }
 .translate-button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 9px; background: rgba(255,255,255,.5); color: #536b60; font-size: 9.5px; font-weight: 700; cursor: pointer; transition: color .2s, border-color .2s, background .2s, transform .2s; }
 .translate-button:hover:not(:disabled) { transform: translateY(-1px); border-color: rgba(18,55,42,.22); background: white; color: var(--forest); }
@@ -377,6 +382,9 @@ button:focus-visible, textarea:focus-visible {
 [data-theme="dark"] .thinking-card p,
 [data-theme="dark"] .action-label { color: #9fb1a8; }
 [data-theme="dark"] .source-item > span { background: #193d2f; color: #a9dec2; }
+[data-theme="dark"] .reasoning-summary { border-color: rgba(217,157,54,.22); background: rgba(68,52,25,.28); }
+[data-theme="dark"] .reasoning-summary summary { color: #f0d18c; }
+[data-theme="dark"] .reasoning-summary ol { color: #b8c8c0; }
 [data-theme="dark"] .translate-button { border-color: rgba(218,239,228,.13); background: rgba(255,255,255,.04); color: #9fb9ac; }
 [data-theme="dark"] .translate-button:hover:not(:disabled) { border-color: rgba(137,199,168,.28); background: #17372b; color: #d6eade; }
 [data-theme="dark"] .translation-card { border-color: rgba(126,179,211,.17); background: rgba(26,52,66,.72); color: #d7e8f1; }
