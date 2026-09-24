@@ -76,7 +76,7 @@ def build_chat_response(
         "used_hyde": bool(result.get("used_hyde", debug.get("used_hyde", False))),
         "expanded": bool(result.get("expanded", debug.get("expanded", False))),
         "question_type": result.get("question_type") or debug.get("question_type") or "general",
-        "thinking_mode": result.get("thinking_mode") or debug.get("thinking_mode") or "direct",
+        "thinking_mode": result.get("thinking_mode") or debug.get("thinking_mode") or "thinking",
         "reasoning_requested": bool(
             result.get("reasoning_requested", debug.get("reasoning_requested", False))
         ),

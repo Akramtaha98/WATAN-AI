@@ -71,7 +71,7 @@ def detect_question_type(question: str) -> str:
     return "general"
 
 
-def _needs_reasoning(question_type: str) -> bool:
+def _needs_deep_reasoning(question_type: str) -> bool:
     return question_type in {"comparison", "correction", "grammar", "multi_part"}
 
 
@@ -95,14 +95,12 @@ def _strip_private_reasoning(text: str) -> str:
     return parse_model_response(text).final_answer
 
 
-def call_lmstudio(
-    prompt: str, question_type: str = "general", force_thinking: bool = False
-) -> str:
-    thinking = force_thinking or _needs_reasoning(question_type)
-    thinking_mode = "/think" if thinking else "/no_think"
+def call_lmstudio(prompt: str, question_type: str = "general") -> str:
+    deep = _needs_deep_reasoning(question_type)
+    thinking_mode = "/think"
     payload = {
         "model": CFG.lmstudio_model,
-        "temperature": 0.6 if thinking else 0.3,
+        "temperature": 0.6 if deep else 0.35,
         "top_p": 0.8,
         "top_k": 20,
         "min_p": 0,
@@ -165,8 +163,8 @@ SOALAN PENGGUNA:
 {user_query}
 
 Jawab hanya selepas menyemak sokongan dalam KONTEKS."""
-    force_thinking = reasoning_mode == "deep"
-    answer = call_lmstudio(prompt, question_type, force_thinking=force_thinking)
+    deep = _needs_deep_reasoning(question_type)
+    answer = call_lmstudio(prompt, question_type)
     reasoning_metadata = dict(getattr(call_lmstudio, "last_reasoning_metadata", {}) or {})
     contexts = [chunk.get("document", "") for chunk in final_chunks]
     context_doc_ids = [
@@ -180,8 +178,8 @@ Jawab hanya selepas menyemak sokongan dalam KONTEKS."""
         "debug": {
             **debug,
             "question_type": question_type,
-            "thinking_mode": "thinking" if force_thinking or _needs_reasoning(question_type) else "direct",
-            "reasoning_requested": force_thinking,
+            "thinking_mode": "deep" if deep else "thinking",
+            "reasoning_requested": False,
             **reasoning_metadata,
         },
     }

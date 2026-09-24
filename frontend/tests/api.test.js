@@ -40,14 +40,14 @@ test("chat request uses the same-origin JSON API", async () => {
   assert.equal(JSON.parse(calls[0][1].body).reasoning_mode, "auto");
 });
 
-test("chat request can explicitly select deep reasoning", async () => {
+test("chat request always delegates reasoning depth to automatic routing", async () => {
   let body;
   const fetcher = async (_url, options) => {
     body = JSON.parse(options.body);
     return { ok: true, json: async () => ({ answer: "Jawapan yang disemak." }) };
   };
-  await askQuestion("Semak dengan teliti.", [], fetcher, "deep");
-  assert.equal(body.reasoning_mode, "deep");
+  await askQuestion("Semak dengan teliti.", [], fetcher);
+  assert.equal(body.reasoning_mode, "auto");
 });
 
 test("chat request sends relevant feedback memory for future answers", async () => {
@@ -57,7 +57,7 @@ test("chat request sends relevant feedback memory for future answers", async () 
     return { ok: true, json: async () => ({ answer: "Jawapan dipertingkat." }) };
   };
   const memory = [{ rating: "unhelpful", question: "Soalan lama", answer: "Salah", correction: "Jawapan tepat" }];
-  await askQuestion("Soalan lama", [], fetcher, "auto", memory);
+  await askQuestion("Soalan lama", [], fetcher, memory);
   assert.deepEqual(body.feedback_memory, memory);
 });
 

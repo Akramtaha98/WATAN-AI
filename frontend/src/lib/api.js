@@ -14,7 +14,7 @@ export function normalizeChatResponse(payload) {
     usedHyde: Boolean(payload?.used_hyde),
     expanded: Boolean(payload?.expanded),
     questionType: payload?.question_type || "general",
-    thinkingMode: payload?.thinking_mode || "direct",
+    thinkingMode: payload?.thinking_mode || "thinking",
     reasoningTraceCaptured: Boolean(payload?.reasoning_trace_captured),
     reasoningSummary: Array.isArray(payload?.reasoning_summary) ? payload.reasoning_summary.slice(0, 4) : [],
     reasoningRequested: Boolean(payload?.reasoning_requested),
@@ -31,11 +31,11 @@ export function normalizeChatResponse(payload) {
   };
 }
 
-export async function askQuestion(question, history = [], fetcher = fetch, reasoningMode = "auto", feedbackMemory = []) {
+export async function askQuestion(question, history = [], fetcher = fetch, feedbackMemory = []) {
   const response = await fetcher("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, history, reasoning_mode: reasoningMode, feedback_memory: feedbackMemory }),
+    body: JSON.stringify({ question, history, reasoning_mode: "auto", feedback_memory: feedbackMemory }),
   });
   return normalizeChatResponse(await parseResponse(response));
 }

@@ -20,7 +20,7 @@ and no question is sent to a hosted AI service.
 | Candidate ranking | BGE Reranker v2 M3 |
 | Weak-query recovery | Adaptive retrieval and query-specific HyDE |
 | Answer generation | Qwen3 8B (Q5_K_M GGUF) through llama.cpp |
-| Selective reasoning | Complex questions use `/think`; direct questions use `/no_think` |
+| Automatic reasoning | Every question uses `/think`; Qwen3 selects standard or deep reasoning from complexity |
 | Local interface | Responsive React UI with source previews, English translation, feedback memory, and system status |
 
 This is a **DBP language-advisory assistant**, not a general-purpose knowledge bot.
@@ -109,8 +109,8 @@ User question
     ├─ select up to 6 grounded context chunks
     │
     └─ Qwen3 answer
-           ├─ /no_think  definitions and direct questions
-           └─ /think     comparisons, grammar, corrections, multi-part questions
+           ├─ /think standard  definitions and direct questions
+           └─ /think deep      comparisons, grammar, corrections, multi-part questions
 ```
 
 ### Runtime layout
@@ -261,17 +261,13 @@ Gateway as the alternative provider. Qwen3 generates the answer and performs a
 separate quality assessment. This mode does not upload the production ChromaDB
 or local model files.
 
-The demo routes direct questions through `/no_think` for concise answers. It
-routes comparison, correction, multi-part and other difficult questions through
-`/think`, retrieves up to six supporting QA records, and removes private
-reasoning tokens before returning the final answer.
-
-Users can also enable **Fikir mendalam** beside the message box. This explicitly
-forces `/think` mode and six-reference retrieval for the next question, including
-questions that would normally use the direct route. While waiting, the interface
-shows safe progress stages for understanding, retrieval, comparison and answer
-verification. These stages explain the workflow without exposing private model
-chain-of-thought.
+Every demo question now uses `/think`. Qwen3 automatically selects standard
+reasoning for simpler questions and deeper reasoning with up to six references
+for comparisons, corrections, grammar analysis and multi-part questions. The
+composer displays **Fikir automatik**, so the user no longer needs to select a
+mode manually. Private reasoning tokens are removed before the final answer is
+returned, while the interface shows safe progress stages for understanding,
+retrieval, comparison and verification.
 
 The displayed quality score is between 0 and 100 and combines Qwen3's assessment
 of grounding, relevance, completeness and Malay-language quality. It is useful
@@ -397,13 +393,12 @@ question. It is accepted only when it retains meaningful terms from that questio
 An unrelated generated passage is discarded, and the original retrieval result is
 kept.
 
-### Selective thinking
+### Automatic thinking depth
 
 | Question type | Qwen mode |
 |---|---|
-| Definition, spelling, terminology, usage, yes/no | `/no_think` |
-| Comparison, grammar analysis, sentence correction, multi-part | `/think` |
-| Any question with **Fikir mendalam** enabled | `/think` with six references |
+| Definition, spelling, terminology, usage, yes/no | `/think` with standard reasoning and up to four references |
+| Comparison, grammar analysis, sentence correction, multi-part | `/think` with deep reasoning and up to six references |
 
 Thinking is internal. The application removes `<think>...</think>` content and fails
 safely if the model produces reasoning without a final answer. The visible progress
