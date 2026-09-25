@@ -39,9 +39,9 @@ test("Qwen3 answers from retrieved context and judges answer quality", async () 
     language: 93,
   });
   assert.equal(result.question_type, "follow_up");
-  assert.equal(result.thinking_mode, "direct");
+  assert.equal(result.thinking_mode, "thinking");
   assert.equal(result.reasoning_depth, "standard");
-  assert.match(calls[0].messages[0].content, /\/no_think/);
+  assert.match(calls[0].messages[0].content, /\/think/);
   assert.ok(result.sources.length > 0);
 });
 
@@ -64,14 +64,14 @@ test("hard multi-rule questions use Qwen3 thinking mode and six references", asy
   assert.deepEqual(calls[0].reasoning, { effort: "medium", exclude: true });
   assert.match(calls[0].messages[0].content, /\/think/);
   assert.match(calls[0].messages[0].content, /penaakulan lebih teliti/i);
-  assert.equal(result.thinking_mode, "thinking");
+  assert.equal(result.thinking_mode, "deep");
   assert.equal(result.reasoning_depth, "deep");
   assert.equal(result.question_type, "correction");
   assert.equal(result.context_count, 6);
   assert.equal(result.sources.length, 6);
 });
 
-test("the user can force deep reasoning for a simple question", async () => {
+test("simple questions automatically use standard thinking rather than forced deep mode", async () => {
   const calls = [];
   const fetcher = async (_url, options) => {
     calls.push(JSON.parse(options.body));
@@ -85,11 +85,12 @@ test("the user can force deep reasoning for a simple question", async () => {
     { fetcher, env: { OPENROUTER_API_KEY: "free-test-key" } },
   );
 
-  assert.equal(calls[0].max_tokens, 1000);
+  assert.equal(calls[0].max_tokens, 700);
+  assert.deepEqual(calls[0].reasoning, { effort: "low", exclude: true });
   assert.match(calls[0].messages[0].content, /\/think/);
   assert.equal(result.thinking_mode, "thinking");
-  assert.equal(result.reasoning_requested, true);
-  assert.equal(result.context_count, 6);
+  assert.equal(result.reasoning_requested, false);
+  assert.equal(result.context_count, 4);
 });
 
 test("Qwen receives relevant likes and corrections as non-authoritative guidance", async () => {
@@ -165,8 +166,39 @@ test("OpenRouter uses the free Qwen3 model when its key is configured", async ()
   assert.equal(result.model, DEFAULT_FREE_MODEL);
   assert.equal(calls[0].url, "https://openrouter.ai/api/v1/chat/completions");
   assert.equal(calls[0].body.model, DEFAULT_FREE_MODEL);
-  assert.equal(calls[0].body.reasoning, undefined);
+  assert.deepEqual(calls[0].body.reasoning, { effort: "low", exclude: true });
   assert.equal(calls[0].options.headers.Authorization, "Bearer free-test-key");
+});
+
+test("the trained Warisan adapter endpoint takes priority and keeps reasoning private", async () => {
+  const calls = [];
+  const fetcher = async (url, options) => {
+    calls.push({ url, options, body: JSON.parse(options.body) });
+    return calls.length === 1
+      ? response("<think>private adapter reasoning</think>‘Saya ialah Hakim’ ialah bentuk yang tepat sebelum frasa nama.")
+      : response('{"overall":95,"grounding":97,"relevance":96,"completeness":91,"language":95}');
+  };
+
+  const result = await createChatResponse(
+    { question: "Saya adalah Hakim atau Saya ialah Hakim? Jelaskan." },
+    {
+      fetcher,
+      env: {
+        FINETUNED_API_BASE: "https://model.example.test/v1/",
+        FINETUNED_API_KEY: "private-model-token",
+        FINETUNED_MODEL: "warisan-qwen3-14b-ft",
+        OPENROUTER_API_KEY: "backup-key",
+      },
+    },
+  );
+
+  assert.equal(calls[0].url, "https://model.example.test/v1/chat/completions");
+  assert.equal(calls[0].body.model, "warisan-qwen3-14b-ft");
+  assert.equal(calls[0].options.headers.Authorization, "Bearer private-model-token");
+  assert.equal(result.provider, "warisan-qwen3-finetuned");
+  assert.equal(result.model, "warisan-qwen3-14b-ft");
+  assert.doesNotMatch(result.answer, /private adapter reasoning|<think>/i);
+  assert.equal(result.thinking_mode, "deep");
 });
 
 test("empty thinking responses are retried before returning the final answer", async () => {
@@ -186,7 +218,7 @@ test("empty thinking responses are retried before returning the final answer", a
 
   assert.equal(calls, 3);
   assert.equal(result.answer, "Ayat itu dibetulkan selepas semakan teliti.");
-  assert.equal(result.thinking_mode, "thinking");
+  assert.equal(result.thinking_mode, "deep");
 });
 
 test("temporary provider limits are retried before succeeding", async () => {
@@ -235,7 +267,7 @@ test("permanent provider limits fall back to a grounded dataset answer", async (
   assert.equal(result.provider, "local-dataset-fallback");
   assert.equal(result.model, "local-dataset");
   assert.equal(result.thinking_mode, "retrieval");
-  assert.equal(result.context_count, 6);
+  assert.equal(result.context_count, 4);
   assert.match(result.answer, /tanda soal/i);
 });
 

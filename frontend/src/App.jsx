@@ -27,7 +27,6 @@ import {
   ThumbsUp,
   Trash2,
   X,
-  Zap,
 } from "lucide-react";
 import { askQuestion, getHealth, sendFeedback, translateAnswer } from "./lib/api";
 import { loadFeedbackMemory, relevantFeedback, rememberFeedback } from "./lib/feedback-memory";
@@ -336,9 +335,9 @@ function Message({ message }) {
           <>
             <div className="answer-meta">
               <span><BookMarked size={14} /> {intentLabels[message.meta.questionType] || intentLabels.general}</span>
-              <span className={message.meta.fallbackUsed ? "fallback-badge" : message.meta.thinkingMode === "thinking" ? "reasoning-badge" : "direct-badge"}>
-                {message.meta.fallbackUsed ? <Database size={13} /> : message.meta.thinkingMode === "thinking" ? <Sparkles size={13} /> : <Zap size={13} />}
-                {message.meta.fallbackUsed ? "Jawapan dataset" : message.meta.thinkingMode === "thinking" ? "Penaakulan mendalam" : "Jawapan langsung"}
+              <span className={message.meta.fallbackUsed ? "fallback-badge" : "reasoning-badge"}>
+                {message.meta.fallbackUsed ? <Database size={13} /> : <Sparkles size={13} />}
+                {message.meta.fallbackUsed ? "Jawapan dataset" : message.meta.thinkingMode === "deep" ? "Penaakulan mendalam" : "Penaakulan automatik"}
               </span>
               {message.meta.topScore !== null && <span>Skor {message.meta.topScore.toFixed(2)}</span>}
               {message.meta.qualityScore !== null && (
@@ -353,6 +352,15 @@ function Message({ message }) {
               )}
             </div>
             <SourceList sources={message.meta.sources} />
+            {message.meta.reasoningSummary?.length > 0 && (
+              <details className="reasoning-summary">
+                <summary><Sparkles size={14} /> Ringkasan penaakulan</summary>
+                <ol>
+                  {message.meta.reasoningSummary.map((step) => <li key={step}>{step}</li>)}
+                </ol>
+                <small>Ringkasan proses yang selamat; pemikiran dalaman mentah tidak dipaparkan.</small>
+              </details>
+            )}
             <div className="translation-section">
               <button className="translate-button" onClick={handleTranslation} disabled={translating} aria-expanded={translationOpen}>
                 {translating ? <LoaderCircle className="translate-spinner" size={14} /> : <Languages size={14} />}
@@ -374,52 +382,44 @@ function Message({ message }) {
   );
 }
 
-const DEEP_PROGRESS_STAGES = [
+const AUTO_PROGRESS_STAGES = [
   "Memahami maksud dan bahagian soalan",
-  "Mencari enam petikan yang paling berkaitan",
+  "Menentukan kedalaman penaakulan yang sesuai",
+  "Mencari petikan rujukan yang paling berkaitan",
   "Membandingkan peraturan dan kemungkinan jawapan",
-  "Menyemak ketepatan sebelum menjawab",
 ];
 
-function ThinkingMessage({ deep }) {
+function ThinkingMessage() {
   const [stage, setStage] = useState(0);
   useEffect(() => {
-    if (!deep) return undefined;
     const timers = [2200, 5200, 8800].map((delay, index) =>
       window.setTimeout(() => setStage(index + 1), delay));
     return () => timers.forEach(window.clearTimeout);
-  }, [deep]);
+  }, []);
 
   return (
     <article className="message-row assistant" aria-live="polite">
       <div className="assistant-avatar is-thinking"><Sparkles size={17} /></div>
       <div className="message-column">
         <div className="message-author">Warisan</div>
-        {deep ? (
-          <div className="deep-progress">
-            <div className="deep-progress-title"><Sparkles size={15} /><strong>Penaakulan mendalam</strong><span>Lebih teliti, sedikit perlahan</span></div>
-            <ol>
-              {DEEP_PROGRESS_STAGES.map((label, index) => (
-                <li className={index < stage ? "is-done" : index === stage ? "is-active" : ""} key={label}>
-                  <span>{index < stage ? <Check size={12} /> : index + 1}</span>
-                  {label}
-                </li>
-              ))}
-            </ol>
-            <small>Memaparkan langkah kerja yang selamat, bukan pemikiran dalaman model.</small>
-          </div>
-        ) : (
-          <div className="thinking-card">
-            <span /><span /><span />
-            <p>Mencari dan menilai sumber…</p>
-          </div>
-        )}
+        <div className="deep-progress">
+          <div className="deep-progress-title"><Sparkles size={15} /><strong>Penaakulan automatik</strong><span>Qwen3 memilih kedalaman</span></div>
+          <ol>
+            {AUTO_PROGRESS_STAGES.map((label, index) => (
+              <li className={index < stage ? "is-done" : index === stage ? "is-active" : ""} key={label}>
+                <span>{index < stage ? <Check size={12} /> : index + 1}</span>
+                {label}
+              </li>
+            ))}
+          </ol>
+          <small>Memaparkan langkah kerja yang selamat, bukan pemikiran dalaman model.</small>
+        </div>
       </div>
     </article>
   );
 }
 
-function Composer({ value, onChange, onSubmit, disabled, demo, deepThinking, onToggleDeepThinking }) {
+function Composer({ value, onChange, onSubmit, disabled, demo }) {
   const textarea = useRef(null);
   useEffect(() => {
     const node = textarea.current;
@@ -450,19 +450,11 @@ function Composer({ value, onChange, onSubmit, disabled, demo, deepThinking, onT
         />
         <div className="composer-bottom">
           <div className="composer-options">
-            <button
-              type="button"
-              className={`reasoning-toggle ${deepThinking ? "is-active" : ""}`}
-              onClick={onToggleDeepThinking}
-              disabled={disabled}
-              aria-pressed={deepThinking}
-              title="Gunakan Qwen3 untuk meneliti soalan dengan lebih lama dan enam rujukan"
-            >
+            <span className="reasoning-auto" title="Qwen3 memilih penaakulan biasa atau mendalam secara automatik">
               <Sparkles size={14} />
-              <span>Fikir mendalam</span>
-              <i aria-hidden="true" />
-            </button>
-            <span className="composer-hint">{value.length ? `${value.length}/${MAX_QUESTION_LENGTH}` : deepThinking ? "Lebih perlahan · 6 rujukan" : "Enter untuk hantar · Shift + Enter untuk baris baharu"}</span>
+              <span>Fikir automatik</span>
+            </span>
+            <span className="composer-hint">{value.length ? `${value.length}/${MAX_QUESTION_LENGTH}` : "Semua soalan berfikir · soalan sukar lebih mendalam"}</span>
           </div>
           <button className="composer-send" onClick={onSubmit} disabled={disabled || value.trim().length < 2} aria-label="Hantar soalan">
             <ArrowUp size={19} strokeWidth={2.4} />
@@ -490,13 +482,6 @@ export default function App() {
   });
   const [health, setHealth] = useState(null);
   const [theme, setTheme] = useState(() => resolveTheme());
-  const [deepThinking, setDeepThinking] = useState(() => {
-    try {
-      return window.localStorage.getItem("warisan.deep-thinking.v1") === "true";
-    } catch {
-      return false;
-    }
-  });
   const bottomRef = useRef(null);
   const activeSession = chatState.sessions.find((session) => session.id === chatState.activeSessionId);
   const messages = activeSession?.messages || [];
@@ -519,14 +504,6 @@ export default function App() {
   }, [sidebarCollapsed]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem("warisan.deep-thinking.v1", String(deepThinking));
-    } catch {
-      // The option remains usable for this visit when storage is unavailable.
-    }
-  }, [deepThinking]);
-
-  useEffect(() => {
     getHealth().then(setHealth).catch(() => setHealth({ status: "degraded" }));
   }, []);
 
@@ -534,7 +511,7 @@ export default function App() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, loading, chatState.activeSessionId]);
 
-  async function submitQuestion(forcedQuestion, appendUser = true, forceDeepThinking = deepThinking) {
+  async function submitQuestion(forcedQuestion, appendUser = true) {
     const prompt = (forcedQuestion ?? question).trim();
     if (prompt.length < 2 || loading) return;
     const sessionId = chatState.activeSessionId || crypto.randomUUID();
@@ -550,7 +527,7 @@ export default function App() {
     try {
       const history = startingMessages.slice(-6).map(({ role, content }) => ({ role, content }));
       const memory = relevantFeedback(prompt);
-      const response = await askQuestion(prompt, history, undefined, forceDeepThinking ? "deep" : "auto", memory);
+      const response = await askQuestion(prompt, history, undefined, memory);
       setChatState((current) => {
         const target = current.sessions.find((session) => session.id === sessionId);
         const targetMessages = target?.messages || nextMessages;
@@ -563,7 +540,7 @@ export default function App() {
         }]);
       });
     } catch (requestError) {
-      setError({ message: requestError.message, prompt, sessionId, deepThinking: forceDeepThinking });
+      setError({ message: requestError.message, prompt, sessionId });
     } finally {
       setLoading(false);
       setPendingSessionId(null);
@@ -630,12 +607,12 @@ export default function App() {
           ) : (
             <div className="message-list">
               {messages.map((message) => <Message key={message.id} message={message} />)}
-              {loading && pendingSessionId === chatState.activeSessionId && <ThinkingMessage deep={deepThinking} />}
+              {loading && pendingSessionId === chatState.activeSessionId && <ThinkingMessage />}
               {error?.sessionId === chatState.activeSessionId && (
                 <div className="error-card" role="alert">
                   <HelpCircle size={18} />
                   <div><strong>Jawapan tidak dapat dijana</strong><p>{error.message}</p></div>
-                  <button onClick={() => submitQuestion(error.prompt, false, error.deepThinking)}>Cuba lagi</button>
+                  <button onClick={() => submitQuestion(error.prompt, false)}>Cuba lagi</button>
                 </div>
               )}
               <div ref={bottomRef} />
@@ -649,8 +626,6 @@ export default function App() {
           onSubmit={() => submitQuestion()}
           disabled={loading}
           demo={health?.mode === "vercel-demo"}
-          deepThinking={deepThinking}
-          onToggleDeepThinking={() => setDeepThinking((current) => !current)}
         />
       </main>
     </div>

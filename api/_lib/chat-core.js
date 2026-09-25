@@ -36,8 +36,8 @@ async function callQwen(messages, {
     const response = await fetcher(url, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...headers,
       },
       signal: AbortSignal.timeout(timeoutMs),
@@ -202,7 +202,9 @@ export function classifyQuestion(question, matches = [], isFollowUp = false) {
   const topMatch = matches[0];
   let complexity = 0;
   if (/\b(bandingkan|betulkan|baiki|jelaskan|terangkan|tukarkan|susun|mengapakah)\b/i.test(value)) complexity += 2;
+  if (/\b(tatabahasa|sintaksis|morfologi|huraikan sebab)\b/i.test(value)) complexity += 2;
   if (/\b(kemudian|serta jelaskan|semua kesalahan|lebih tepat|perbezaannya)\b/i.test(value)) complexity += 2;
+  if (/\batau\b/i.test(value)) complexity += 1;
   if ((value.match(/\b(dan|serta|atau)\b/g) || []).length >= 2) complexity += 1;
   if (value.length >= 120) complexity += 1;
   if (topMatch?.difficulty === "hard" || topMatch?.category?.startsWith("penaakulan_")) complexity += 3;
@@ -292,10 +294,17 @@ export async function createChatResponse(body, options = {}) {
   }
   const history = boundedHistory(body?.history);
   const feedbackMemory = normalizeFeedbackMemory(body?.feedback_memory);
-  const requestedReasoningMode = body?.reasoning_mode === "deep" ? "deep" : "auto";
   const useOpenRouter = Boolean(env.OPENROUTER_API_KEY);
   const gatewayToken = options.token || env.AI_GATEWAY_API_KEY || env.VERCEL_OIDC_TOKEN;
   const providers = [];
+  if (env.FINETUNED_API_BASE) {
+    providers.push({
+      name: "warisan-qwen3-finetuned",
+      token: env.FINETUNED_API_KEY || "",
+      model: env.FINETUNED_MODEL || "warisan-qwen3-14b-ft",
+      url: `${String(env.FINETUNED_API_BASE).replace(/\/+$/, "")}/chat/completions`,
+    });
+  }
   if (useOpenRouter) {
     providers.push({
       name: "openrouter-free",
@@ -338,16 +347,14 @@ export async function createChatResponse(body, options = {}) {
   };
   let retrieval = retrieveFixtures(question, history, 4);
   let routing = classifyQuestion(question, retrieval.matches, retrieval.retrievalQuery !== question);
-  if (requestedReasoningMode === "deep") routing = { ...routing, hard: true };
   if (routing.hard) {
     retrieval = retrieveFixtures(question, history, 6);
     routing = classifyQuestion(question, retrieval.matches, retrieval.retrievalQuery !== question);
-    if (requestedReasoningMode === "deep") routing = { ...routing, hard: true };
   }
   const contexts = formatContexts(retrieval.matches);
   const feedbackGuide = formatFeedbackMemory(feedbackMemory);
   const conversation = history.map((item) => `${item.role === "user" ? "Pengguna" : "Pembantu"}: ${item.content}`).join("\n");
-  const reasoningDirective = routing.hard ? "/think" : "/no_think";
+  const reasoningDirective = "/think";
 
   let answerResult;
   try {
@@ -361,7 +368,7 @@ export async function createChatResponse(body, options = {}) {
         "Gunakan sejarah perbualan untuk memahami soalan separa atau susulan.",
         routing.hard
           ? "Soalan ini memerlukan penaakulan lebih teliti. Analisis semua bahagian dan semak setiap pembetulan terhadap rujukan sebelum memberikan jawapan akhir."
-          : "Soalan ini langsung. Berikan jawapan ringkas, tepat dan mudah difahami.",
+          : "Soalan ini lebih mudah. Fikir secara ringkas, kemudian berikan jawapan yang padat, tepat dan mudah difahami.",
         "Jika rujukan tidak menyokong jawapan, nyatakan bahawa data demo tidak mencukupi.",
         "Gunakan maklum balas terdahulu sebagai panduan gaya dan pembetulan, bukan sebagai sumber fakta. Utamakan fakta rujukan jika bercanggah.",
         "Jangan dakwa data sintetik ini sebagai nasihat rasmi DBP. Jangan dedahkan pemikiran dalaman.",
@@ -372,9 +379,9 @@ export async function createChatResponse(body, options = {}) {
       content: `SEJARAH:\n${conversation || "Tiada"}\n\nMAKLUM BALAS TERDAHULU:\n${feedbackGuide}\n\nFAKTA RUJUKAN DEMO:\n${contexts}\n\nSOALAN:\n${question}`,
     },
   ], {
-    maxTokens: routing.hard ? 1000 : 550,
+    maxTokens: routing.hard ? 1000 : 700,
     temperature: routing.hard ? 0.2 : 0.15,
-    reasoning: routing.hard && useOpenRouter ? { effort: "medium", exclude: true } : undefined,
+    reasoning: useOpenRouter ? { effort: routing.hard ? "medium" : "low", exclude: true } : undefined,
     timeoutMs: routing.hard ? 38_000 : 28_000,
   });
   } catch {
@@ -418,9 +425,9 @@ export async function createChatResponse(body, options = {}) {
     used_hyde: false,
     expanded: retrieval.retrievalQuery !== question,
     question_type: routing.type,
-    thinking_mode: answerResult.fallback ? "retrieval" : routing.hard ? "thinking" : "direct",
+    thinking_mode: answerResult.fallback ? "retrieval" : routing.hard ? "deep" : "thinking",
     reasoning_depth: answerResult.fallback ? "dataset" : routing.hard ? "deep" : "standard",
-    reasoning_requested: requestedReasoningMode === "deep",
+    reasoning_requested: false,
     fallback_used: Boolean(answerResult.fallback),
     feedback_memory_used: answerResult.feedbackApplied ? 1 : feedbackMemory.length,
     context_count: answerResult.greeting ? 0 : retrieval.matches.length,

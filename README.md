@@ -20,12 +20,77 @@ and no question is sent to a hosted AI service.
 | Candidate ranking | BGE Reranker v2 M3 |
 | Weak-query recovery | Adaptive retrieval and query-specific HyDE |
 | Answer generation | Qwen3 8B (Q5_K_M GGUF) through llama.cpp |
-| Selective reasoning | Complex questions use `/think`; direct questions use `/no_think` |
+| Automatic reasoning | Every question uses `/think`; Qwen3 selects standard or deep reasoning from complexity |
 | Local interface | Responsive React UI with source previews, English translation, feedback memory, and system status |
 
 This is a **DBP language-advisory assistant**, not a general-purpose knowledge bot.
 Qwen3 improves Malay generation and reasoning, but it is not allowed to invent an
 answer when the DBP collection does not support one.
+
+### Fine-tuned Qwen3-14B adapter
+
+The NVIDIA deployment can serve the `unsloth/Qwen3-14B` base model with the
+Warisan PEFT/LoRA adapter through vLLM. Checkpoint binaries are intentionally
+ignored by Git, so copying the trained artifact is a required deployment step.
+
+Place the adapter at:
+
+```text
+finetune/checkpoints/latest/adapter/
+├── adapter_config.json
+├── adapter_model.safetensors
+└── tokenizer_config.json       # optional when the base tokenizer is unchanged
+```
+
+The adapter config must name `unsloth/Qwen3-14B` as its base model. Validate it:
+
+```bash
+python3 scripts/verify_checkpoint_artifact.py
+```
+
+For the adapter currently copied to this Mac, use:
+
+```bash
+python3 scripts/verify_checkpoint_artifact.py --adapter "$HOME/Downloads/adapter"
+```
+
+This is a 14B LoRA adapter, not a complete standalone model. It must be loaded
+on an NVIDIA GPU machine together with its base model. Vercel cannot load the
+490 MB adapter or run Qwen3-14B inside a serverless function; the public website
+therefore calls the GPU model server through its OpenAI-compatible HTTPS `/v1`
+endpoint.
+
+Launch the complete local API and chatbot on an NVIDIA machine with Docker and
+the NVIDIA Container Toolkit:
+
+```bash
+./scripts/run_finetuned.sh
+```
+
+To use an adapter elsewhere, set an absolute path for that one command:
+
+```bash
+FINETUNED_ADAPTER_PATH=/shared/models/qwen_dbp_reasoning_final/adapter ./scripts/run_finetuned.sh
+```
+
+Before the lab server is exposed to the internet, copy
+`.env.finetuned.example` to `.env.finetuned`, replace `FINETUNED_API_KEY` with a
+long random token, and pass that file to Compose. The vLLM endpoint and the
+local chatbot then use the same bearer token.
+
+The fine-tuned Compose stack mounts the adapter read-only, starts vLLM with
+`--enable-lora`, and requests the adapter as `warisan-qwen3-14b-ft`. The original
+AMD/Vulkan deployment remains available through `./deploy.sh` for merged GGUF models.
+
+After the model is ready, run the standard grammar inference check:
+
+```bash
+python3 scripts/test_checkpoint_inference.py
+```
+
+Raw `<think>...</think>` content is parsed and removed from the answer. The API and
+UI expose only a short, user-safe summary of verification stages; private model
+chain-of-thought is never returned to the browser.
 
 ### Feedback learning
 
@@ -61,8 +126,8 @@ User question
     ├─ select up to 6 grounded context chunks
     │
     └─ Qwen3 answer
-           ├─ /no_think  definitions and direct questions
-           └─ /think     comparisons, grammar, corrections, multi-part questions
+           ├─ /think standard  definitions and direct questions
+           └─ /think deep      comparisons, grammar, corrections, multi-part questions
 ```
 
 ### Runtime layout
@@ -213,17 +278,13 @@ Gateway as the alternative provider. Qwen3 generates the answer and performs a
 separate quality assessment. This mode does not upload the production ChromaDB
 or local model files.
 
-The demo routes direct questions through `/no_think` for concise answers. It
-routes comparison, correction, multi-part and other difficult questions through
-`/think`, retrieves up to six supporting QA records, and removes private
-reasoning tokens before returning the final answer.
-
-Users can also enable **Fikir mendalam** beside the message box. This explicitly
-forces `/think` mode and six-reference retrieval for the next question, including
-questions that would normally use the direct route. While waiting, the interface
-shows safe progress stages for understanding, retrieval, comparison and answer
-verification. These stages explain the workflow without exposing private model
-chain-of-thought.
+Every demo question now uses `/think`. Qwen3 automatically selects standard
+reasoning for simpler questions and deeper reasoning with up to six references
+for comparisons, corrections, grammar analysis and multi-part questions. The
+composer displays **Fikir automatik**, so the user no longer needs to select a
+mode manually. Private reasoning tokens are removed before the final answer is
+returned, while the interface shows safe progress stages for understanding,
+retrieval, comparison and verification.
 
 The displayed quality score is between 0 and 100 and combines Qwen3's assessment
 of grounding, relevance, completeness and Malay-language quality. It is useful
@@ -253,6 +314,21 @@ For the free OpenRouter test path, add `OPENROUTER_API_KEY` in the Vercel projec
 environment. Vercel deployments can alternatively authenticate AI Gateway
 through the deployment's OIDC token or an `AI_GATEWAY_API_KEY`. Optionally set
 `QWEN_MODEL` to another model supported by the selected provider.
+
+To make the public website use the fine-tuned adapter instead, expose the vLLM
+server from the GPU lab machine through an authenticated HTTPS reverse proxy or
+tunnel, then configure these Vercel environment variables:
+
+```text
+FINETUNED_API_BASE=https://your-secure-model-host.example/v1
+FINETUNED_API_KEY=<a-long-private-bearer-token>
+FINETUNED_MODEL=warisan-qwen3-14b-ft
+```
+
+The fine-tuned endpoint is always tried first. OpenRouter/Vercel AI Gateway is
+used only as a backup, followed by the local QA dataset when no model provider
+is available. Never expose the raw vLLM port publicly without TLS and access
+control, and never put `FINETUNED_API_KEY` in frontend source code.
 
 The Vercel demo supports up to six recent user/assistant messages so short
 follow-ups such as `contoh pula?` can be interpreted using the current
@@ -349,13 +425,12 @@ question. It is accepted only when it retains meaningful terms from that questio
 An unrelated generated passage is discarded, and the original retrieval result is
 kept.
 
-### Selective thinking
+### Automatic thinking depth
 
 | Question type | Qwen mode |
 |---|---|
-| Definition, spelling, terminology, usage, yes/no | `/no_think` |
-| Comparison, grammar analysis, sentence correction, multi-part | `/think` |
-| Any question with **Fikir mendalam** enabled | `/think` with six references |
+| Definition, spelling, terminology, usage, yes/no | `/think` with standard reasoning and up to four references |
+| Comparison, grammar analysis, sentence correction, multi-part | `/think` with deep reasoning and up to six references |
 
 Thinking is internal. The application removes `<think>...</think>` content and fails
 safely if the model produces reasoning without a final answer. The visible progress

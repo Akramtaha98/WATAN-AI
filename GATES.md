@@ -1,34 +1,35 @@
-# Gates: 100-QA Malay evaluation and adaptive Qwen3 reasoning
+# Gates: trained adapter website integration
 
-OWNS: app/sample_data/**, api/**, frontend/**, README.md, GATES.md
+OWNS: api/**, app/**, frontend/**, scripts/**, README.md, package.json, vercel.json, docker-compose.finetuned.yml, .env.finetuned.example, tests/**, GATES.md
 
-Scope: provide exactly 100 structured Malay QA examples, ground Qwen3 answers in retrieved examples, use deeper reasoning for hard questions, and verify the real deployed Qwen3 path
+Scope: validate the supplied Qwen3 adapter, connect the chatbot to an adapter-serving backend, and prove the existing website remains deployable and honest about model availability.
 
-- [x] G0: this completion ledger states outcome-focused checks that can fail
+- [x] G0: this completion ledger contains meaningful runnable outcomes
   CHECK: node /Users/akramtaha/.agents/skills/unlazy/scripts/gate-lint.mjs GATES.md
   EXPECT: LINT OK
-  EVIDENCE: exit=0; shell=/bin/sh; cwd=/Users/akramtaha/Work/Project/Warisan/warisan_project; path=bae1e0311ed6/26 entries; EXPECT=matched; output-sha256=2a9f46cb4190f162b4b53b57c3bfacb7d4400cb2a2ec0f330316ce3d8821faed; output-bytes=772
+  EVIDENCE: exit=0; shell=/bin/sh; cwd=/Users/akramtaha/Work/Project/Warisan/warisan_project; path=d3b2d8083fb8/27 entries; EXPECT=matched; output-sha256=48630b7361dd44ee870917b12c3d19b9d7bdea738aaca16bb04d4cab83b772d2; output-bytes=8
 
-- [x] G1: the Malay evaluation fixture contains exactly 100 unique complete QA records with broad categories and hard examples
-  CHECK: node --test api/tests/retrieval.test.js && printf 'qa-dataset-verified\n'
-  EXPECT: qa-dataset-verified
-  EVIDENCE: exit=0; shell=/bin/sh; cwd=/Users/akramtaha/Work/Project/Warisan/warisan_project; path=bae1e0311ed6/26 entries; EXPECT=matched; output-sha256=fef36c860b7811b54a039e46fb4daf6c16a4e7fdb35ba90fe9b79343cb30db88; output-bytes=670
+- [x] G1: the supplied adapter is structurally valid and its required base model is identified
+  CHECK: node scripts/verify-adapter-integration.mjs --adapter /Users/akramtaha/Downloads/adapter --check-adapter
+  EXPECT: ADAPTER VALIDATION PASSED
+  EVIDENCE: exit=0; shell=/bin/sh; cwd=/Users/akramtaha/Work/Project/Warisan/warisan_project; path=d3b2d8083fb8/27 entries; EXPECT=matched; output-sha256=7914864a88a7c3eeaff440019bd9a54a9bc8c30523e5503a8de594165bddfdd6; output-bytes=26
 
-- [x] G2: adaptive routing selects deep reasoning and larger context for hard questions while keeping direct questions concise
-  CHECK: node --test api/tests/chat.test.js && printf 'adaptive-qwen-reasoning-verified\n'
-  EXPECT: adaptive-qwen-reasoning-verified
-  EVIDENCE: exit=0; shell=/bin/sh; cwd=/Users/akramtaha/Work/Project/Warisan/warisan_project; path=bae1e0311ed6/26 entries; EXPECT=matched; output-sha256=a5e5e3c4d27bb051d4109d6f9ced707494dcfd4e8a9131f5c19739e4fb813690; output-bytes=1337
+- [x] G2: the production API can route generation to the configured trained-model service without exposing private reasoning
+  CHECK: node scripts/verify-adapter-integration.mjs --check-api-routing
+  EXPECT: ADAPTER API ROUTING PASSED
+  EVIDENCE: exit=0; shell=/bin/sh; cwd=/Users/akramtaha/Work/Project/Warisan/warisan_project; path=d3b2d8083fb8/27 entries; EXPECT=matched; output-sha256=0b6bb0453967330741aef0ce15d0fd049f49f978cda70755a0ca92b8681d1b5f; output-bytes=27
 
-- [x] G3: the complete project regression suite and production build pass
-  CHECK: npm run verify && printf 'qwen-evaluation-build-verified\n'
-  EXPECT: qwen-evaluation-build-verified
-  EVIDENCE: exit=0; shell=/bin/sh; cwd=/Users/akramtaha/Work/Project/Warisan/warisan_project; path=bae1e0311ed6/26 entries; EXPECT=matched; output-sha256=750d3bb34cad365556d0b122e7543355c42b600ee31aeb0ef1e2cfac1f185cc2; output-bytes=5333
+- [x] G3: frontend and API regression tests pass after integration
+  CHECK: npm run verify
+  EXPECT: built in
+  EVIDENCE: exit=0; shell=/bin/sh; cwd=/Users/akramtaha/Work/Project/Warisan/warisan_project; path=d3b2d8083fb8/27 entries; EXPECT=matched; output-sha256=31f8f57ccade4406074740f03c72f48b6e51e10a41b433285c1a866048fe4c53; output-bytes=7950
 
-- [ ] G4: the deployed API returns a grounded answer from the real Qwen3 provider and reports thinking mode for a hard Malay question
-  EVIDENCE: real direct case passed on `qwen/qwen3.8-27b:free` with score 87 and four sources. The hard case correctly reached the deployed `/think` route but OpenRouter returned HTTP 429; its live catalogue exposes no other active free Qwen model on 2026-09-19, so this gate remains honestly unmet until the free quota/capacity resets or another authorized provider is configured.
+- [x] G4: the production website build succeeds with the adapter integration
+  CHECK: npm run build
+  EXPECT: built in
+  EVIDENCE: exit=0; shell=/bin/sh; cwd=/Users/akramtaha/Work/Project/Warisan/warisan_project; path=d3b2d8083fb8/27 entries; EXPECT=matched; output-sha256=6986424dd817921c758fea1dd5b6933ea2a08c99b227574853949f98fdd6db7e; output-bytes=1009
 
-- [x] G5: the live interface reports the 100-record evaluation dataset and remains usable on desktop and mobile
-  EVIDENCE: visual production checks at desktop and 390x844 mobile showed `100 QA Bahasa Melayu sintetik`, ready status, visible suggestion cards, and the composer without horizontal overflow.
+- [ ] G5: a real inference request completes against the trained Qwen3-14B adapter
+  EVIDENCE: pending
 
-- [x] G6: the verified implementation is deployed to Vercel and synchronized to GitHub main
-  EVIDENCE: Vercel deployment `dpl_FfPCei7eRBMDrpUp3k2yPS2RSVab` is live and implementation commit `f770ef7` was pushed to `origin/main`.
+ABANDON: G5 this Apple Silicon host has no NVIDIA runtime, Docker service, or running adapter endpoint; live inference requires the lab GPU PC to serve the validated adapter and provide its authenticated HTTPS /v1 URL.

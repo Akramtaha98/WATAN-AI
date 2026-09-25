@@ -1,0 +1,68 @@
+services:
+  llm:
+    image: vllm/vllm-openai:latest
+    container_name: dbp-llm-finetuned
+    restart: unless-stopped
+    gpus: all
+    ipc: host
+    shm_size: 16gb
+    volumes:
+      - ${FINETUNED_ADAPTER_PATH:-./finetune/checkpoints/latest/adapter}:/models/warisan-adapter:ro
+      - huggingface-cache:/root/.cache/huggingface
+    command:
+      - --model
+      - ${FINETUNED_BASE_MODEL:-unsloth/Qwen3-14B}
+      - --enable-lora
+      - --lora-modules
+      - ${FINETUNED_MODEL_ALIAS:-warisan-qwen3-14b-ft}=/models/warisan-adapter
+      - --max-model-len
+      - "8192"
+      - --gpu-memory-utilization
+      - "0.90"
+      - --trust-remote-code
+      - --api-key
+      - ${FINETUNED_API_KEY:-change-me-before-public-use}
+    ports:
+      - "127.0.0.1:8080:8000"
+    networks:
+      - dbp-internal
+
+  chatbot:
+    build:
+      context: .
+    image: dbp-chatbot:1.0
+    container_name: dbp-chatbot
+    restart: unless-stopped
+    environment:
+      CHROMA_PERSIST_DIR: /app/data/chroma_db
+      CHROMA_COLLECTION_NAME: ${CHROMA_COLLECTION_NAME:-dbp_khidmatnasihat_clean_atomic}
+      LMSTUDIO_BASE_URL: http://llm:8000/v1/
+      LMSTUDIO_MODEL: ${FINETUNED_MODEL_ALIAS:-warisan-qwen3-14b-ft}
+      LMSTUDIO_API_KEY: ${FINETUNED_API_KEY:-change-me-before-public-use}
+      LMSTUDIO_TIMEOUT_S: "180"
+      RAG_DEVICE: cpu
+      RAG_USE_FP16: "false"
+      RAG_K_SMALL: "15"
+      RAG_K_LARGE: "40"
+      RAG_FINAL_N: "6"
+      RAG_MIN_KEEP_SCORE: "0.8"
+      RAG_EXPAND_SCORE: "1.5"
+      RAG_HYDE_SCORE: "1.0"
+      RAG_ANSWER_SCORE: "0.8"
+    ports:
+      - "${CHATBOT_HOST_PORT:-18501}:8501"
+    volumes:
+      - ./data/chroma_db:/app/data/chroma_db:ro
+      - ./data_eval:/app/data_eval
+      - huggingface-cache:/root/.cache/huggingface
+    networks:
+      - dbp-internal
+    depends_on:
+      - llm
+
+networks:
+  dbp-internal:
+    driver: bridge
+
+volumes:
+  huggingface-cache:

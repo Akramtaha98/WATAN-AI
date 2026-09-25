@@ -34,7 +34,7 @@ class GenerationQualityTests(unittest.TestCase):
             )
         self.assertNotEqual(result["answer"], generation.NOT_FOUND)
         self.assertEqual(result["debug"]["question_type"], "comparison")
-        self.assertEqual(result["debug"]["thinking_mode"], "thinking")
+        self.assertEqual(result["debug"]["thinking_mode"], "deep")
         call.assert_called_once()
 
     def test_complex_question_uses_thinking_but_hides_private_reasoning(self):
@@ -51,9 +51,11 @@ class GenerationQualityTests(unittest.TestCase):
         self.assertIn("/think", payload["messages"][0]["content"])
         self.assertEqual(answer, "Jawapan yang disokong.")
         self.assertNotIn("analisis rahsia", answer)
+        self.assertTrue(generation.call_lmstudio.last_reasoning_metadata["reasoning_trace_captured"])
+        self.assertEqual(len(generation.call_lmstudio.last_reasoning_metadata["reasoning_summary"]), 3)
         self.assertEqual(generation._strip_private_reasoning("<think>belum selesai"), "")
 
-    def test_simple_definition_uses_direct_mode(self):
+    def test_simple_definition_still_uses_standard_thinking(self):
         response = MagicMock()
         response.raise_for_status.return_value = None
         response.json.return_value = {
@@ -61,7 +63,7 @@ class GenerationQualityTests(unittest.TestCase):
         }
         with patch.object(generation.requests, "post", return_value=response) as post:
             generation.call_lmstudio("prompt", "definition")
-        self.assertIn("/no_think", post.call_args.kwargs["json"]["messages"][0]["content"])
+        self.assertIn("/think", post.call_args.kwargs["json"]["messages"][0]["content"])
 
     def test_intent_classifier_covers_usage_correction_and_multi_part(self):
         self.assertEqual(

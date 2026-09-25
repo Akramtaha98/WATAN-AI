@@ -27,8 +27,8 @@ def main() -> None:
         raise SystemExit("LIVE SMOKE FAILED: private reasoning leaked into the answer.")
     if debug.get("question_type") != "comparison":
         raise SystemExit("LIVE SMOKE FAILED: comparison intent was not detected.")
-    if debug.get("thinking_mode") != "thinking":
-        raise SystemExit("LIVE SMOKE FAILED: Qwen3 thinking mode was not selected.")
+    if debug.get("thinking_mode") != "deep":
+        raise SystemExit("LIVE SMOKE FAILED: Qwen3 deep thinking mode was not selected.")
     if not contexts:
         raise SystemExit("LIVE SMOKE FAILED: the answer has no retrieved DBP context.")
 

@@ -22,6 +22,18 @@ class DeploymentConfigurationTests(unittest.TestCase):
         compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
         self.assertIn("--ctx-size 8192", compose)
 
+    def test_finetuned_nvidia_compose_serves_the_qwen3_14b_adapter(self):
+        compose = (ROOT / "docker-compose.finetuned.yml").read_text(encoding="utf-8")
+        self.assertIn("vllm/vllm-openai", compose)
+        self.assertIn("unsloth/Qwen3-14B", compose)
+        self.assertIn("--enable-lora", compose)
+        self.assertIn("FINETUNED_MODEL_ALIAS", compose)
+        self.assertIn("--api-key", compose)
+        self.assertIn("FINETUNED_API_KEY", compose)
+        self.assertIn("/models/warisan-adapter", compose)
+        self.assertIn("LMSTUDIO_MODEL:", compose)
+        self.assertIn("LMSTUDIO_API_KEY:", compose)
+
     def test_container_builds_react_and_serves_it_with_fastapi(self):
         dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
         requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")
