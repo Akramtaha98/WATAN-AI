@@ -1,44 +1,11 @@
-# ---- Knowledge base (676 MB, exceeds GitHub's 100 MB per-file limit) ----
-# Transferred separately by scp/USB. See README.md "Getting the knowledge base".
-data/chroma_db/
-data/sample_chroma_db/
-*.sqlite3
-*.zip
-
-# ---- Machine-specific config ----
-# RENDER_GID/VIDEO_GID differ per machine; deploy.sh regenerates this every run.
-.env
-
-# ---- Runtime-generated evaluation data ----
-# Accumulates as users rate answers; back this up separately, do not version it.
-data_eval/*.csv
-
-# ---- Working backups (not meaningful to a fresh clone) ----
-*.bak-torchfix
-*.bak-predeploy
-
-# ---- Python / OS noise ----
+data/*.jsonl
+data/*.jsonl.rejected
+*.csv
+*.log
+ft/
 __pycache__/
-*.py[cod]
-.DS_Store
-__MACOSX/
-
-# ---- React build artifacts ----
-frontend/node_modules/
-frontend/dist/
-
-# ---- Local completion-check evidence ----
-.unlazy/
-.unlazy-hook-state.json
-.vercel
-
-# ---- Fine-tuning artifacts ----
-finetune/*.jsonl
-finetune/*.npy
-finetune/comparison*
-finetune/eval_*.csv
-finetune/lora_*/
-finetune/qwen_dbp_gguf_export/
-finetune/outputs_*/
-finetune/checkpoints/
-.env.finetuned
+*.pyc
+checkpoints/
+*.safetensors
+*.gguf
+node_modules/
