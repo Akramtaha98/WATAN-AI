@@ -4,7 +4,7 @@ import { translateMalayLocally } from "./local-translate.js";
 export const DEFAULT_MODEL = "alibaba/qwen-3-14b";
 export const DEFAULT_FREE_MODEL = "qwen/qwen3.8-27b:free";
 const VERCEL_GATEWAY_URL = "https://ai-gateway.vercel.sh/v1/chat/completions";
-const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
+const OPENROUTER_URL = (typeof process !== "undefined" && process.env.LLM_CHAT_URL) || "https://openrouter.ai/api/v1/chat/completions";
 
 function stripPrivateReasoning(value) {
   return String(value || "")
