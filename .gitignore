@@ -36,3 +36,12 @@ vllm.log
 start.txt
 *.rejected
 __pycache__/
+cloudflared
+*.log
+.ipynb_checkpoints/
+qwen_dbp/
+unsloth_compiled_cache/
+*.safetensors
+*.gguf
+*.rejected
+probe.html
