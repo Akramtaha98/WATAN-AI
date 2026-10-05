@@ -3,6 +3,10 @@ import { records } from "./_lib/retrieval.js";
 
 export default function handler(request, response) {
   const finetuned = Boolean(process.env.FINETUNED_API_BASE);
+  const finetunedDatasetRows = Math.max(
+    1,
+    Number.parseInt(process.env.FINETUNED_DATASET_ROWS || "3000", 10) || 3000,
+  );
   const authenticated = Boolean(
     finetuned ||
     process.env.OPENROUTER_API_KEY ||
@@ -20,8 +24,8 @@ export default function handler(request, response) {
     provider: finetuned
       ? "warisan-qwen3-finetuned"
       : process.env.OPENROUTER_API_KEY ? "openrouter-free" : "vercel-ai-gateway",
-    collection: "Malay QA synthetic demo",
-    records: records.length,
-    mode: "vercel-demo",
+    collection: finetuned ? "H200 fine-tuning QA dataset" : "Malay QA synthetic demo",
+    records: finetuned ? finetunedDatasetRows : records.length,
+    mode: finetuned ? "finetuned-h200" : "vercel-demo",
   });
 }

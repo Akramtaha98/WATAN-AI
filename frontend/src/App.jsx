@@ -69,6 +69,7 @@ function formatHistoryTime(timestamp) {
 
 function Sidebar({ open, collapsed, onClose, onToggleCollapse, onNewChat, sessions, activeSessionId, onSelectSession, onDeleteSession, health }) {
   const demo = health?.mode === "vercel-demo";
+  const h200 = health?.mode === "finetuned-h200";
   const [historyQuery, setHistoryQuery] = useState("");
   const visibleSessions = useMemo(() => {
     const query = historyQuery.trim().toLocaleLowerCase("ms");
@@ -135,14 +136,14 @@ function Sidebar({ open, collapsed, onClose, onToggleCollapse, onNewChat, sessio
         <div className="knowledge-card">
           <div className="knowledge-icon"><Database size={18} /></div>
           <div>
-            <strong>{demo ? "Dataset demonstrasi" : "Sumber dipercayai"}</strong>
-            <p>{demo ? `${health?.records || 100} QA Bahasa Melayu sintetik` : "33,320 rekod Khidmat Nasihat Bahasa DBP"}</p>
+            <strong>{h200 ? "Dataset latihan H200" : demo ? "Dataset demonstrasi" : "Sumber dipercayai"}</strong>
+            <p>{h200 ? `${Number(health?.records || 3000).toLocaleString("ms-MY")} rekod QA Bahasa Melayu` : demo ? `${health?.records || 100} QA Bahasa Melayu sintetik` : "33,320 rekod Khidmat Nasihat Bahasa DBP"}</p>
           </div>
         </div>
 
         <div className="sidebar-footer">
           <StatusPill health={health} />
-          <span>{demo ? "Qwen3 · Vercel AI" : "Qwen3 · BGE-M3"}</span>
+          <span>{h200 ? "Qwen3 · H200" : demo ? "Qwen3 · Vercel AI" : "Qwen3 · BGE-M3"}</span>
         </div>
       </aside>
     </>
