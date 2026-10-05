@@ -31,3 +31,8 @@ frontend/dist/
 .unlazy/
 .unlazy-hook-state.json
 .vercel
+gen.log
+vllm.log
+start.txt
+*.rejected
+__pycache__/
