@@ -1,11 +1,54 @@
+# ---- Knowledge bases and generated datasets ----
+data/chroma_db/
+data/sample_chroma_db/
 data/*.jsonl
 data/*.jsonl.rejected
+*.sqlite3
+*.zip
+
+# ---- Secrets and machine-specific configuration ----
+.env
+.env.*
+!.env.example
+!.env.finetuned.example
+
+# ---- Runtime-generated evaluation output ----
+data_eval/*.csv
 *.csv
 *.log
-ft/
+
+# ---- Python, notebooks, and OS noise ----
 __pycache__/
-*.pyc
+*.py[cod]
+.ipynb_checkpoints/
+.DS_Store
+__MACOSX/
+
+# ---- JavaScript and React build artifacts ----
+node_modules/
+frontend/node_modules/
+frontend/dist/
+
+# ---- Local deployment and completion-check state ----
+.vercel/
+.unlazy/
+.unlazy-hook-state.json
+
+# ---- Working backups ----
+*.bak-torchfix
+*.bak-predeploy
+
+# ---- Fine-tuning outputs and model weights ----
+ft/
 checkpoints/
 *.safetensors
 *.gguf
-node_modules/
+finetune/*.jsonl
+finetune/*.jsonl.rejected
+finetune/*.npy
+finetune/comparison*
+finetune/eval_*.csv
+finetune/lora_*/
+finetune/qwen_dbp_gguf_export/
+finetune/outputs_*/
+finetune/checkpoints/
