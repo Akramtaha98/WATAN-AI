@@ -62,3 +62,49 @@
 2026-10-07 00:26:30 INFO    [Indexed] 1 chunks -> data/live_knowledge_chunks.jsonl
 2026-10-07 00:26:30 INFO    [Cycle] #4 done in 11s | Scraped=5 Filtered=0 (-) Chunked=8 Indexed=8 chroma=0 | skipped_seen=42 feed_errors=0
 2026-10-07 00:26:30 INFO    [Sleep] next cycle in 18.4 min (cycle took 11s)
+2026-10-07 00:44:52 INFO    [Cycle] #5 start (2026-10-06T16:44:52Z)
+2026-10-07 00:44:52 INFO    [Feed] utusan: 10 entries, 0 new
+2026-10-07 00:44:52 INFO    [Feed] kosmo: 10 entries, 0 new
+2026-10-07 00:44:52 INFO    [Feed] astro_awani: 25 entries, 0 new
+2026-10-07 00:44:52 INFO    [Feed] wikipedia: 7 changed articles >= 1200 bytes, 6 to fetch
+2026-10-07 00:44:54 INFO    [Scraped] ms.wikipedia.org   443 words | Cartoon Network (saluran TV Dunia Arab) | https://ms.wikipedia.org/wiki/Cartoon_Network_(saluran_TV_Dunia_Arab)
+2026-10-07 00:44:54 INFO    [Filtered] not_malay | Cartoon Network (saluran TV Dunia Arab) | https://ms.wikipedia.org/wiki/Cartoon_Network_(saluran_TV_Dunia_Arab)
+2026-10-07 00:44:55 INFO    [Scraped] ms.wikipedia.org   277 words | Dragon Lann | https://ms.wikipedia.org/wiki/Dragon_Lann
+2026-10-07 00:44:55 INFO    [Chunked] 2 chunks (411 tokens) | Dragon Lann
+2026-10-07 00:44:55 INFO    [Indexed] 2 chunks -> data/live_knowledge_chunks.jsonl
+2026-10-07 00:44:57 INFO    [Scraped] ms.wikipedia.org   852 words | Johore Motor | https://ms.wikipedia.org/wiki/Johore_Motor
+2026-10-07 00:44:57 INFO    [Chunked] 5 chunks (1387 tokens) | Johore Motor
+2026-10-07 00:44:57 INFO    [Indexed] 5 chunks -> data/live_knowledge_chunks.jsonl
+2026-10-07 00:44:58 INFO    [Scraped] ms.wikipedia.org   852 words | Johore Motor Bus Company Sdn Bhd | https://ms.wikipedia.org/wiki/Johore_Motor_Bus_Company_Sdn_Bhd
+2026-10-07 00:44:58 INFO    [Filtered] duplicate_content | Johore Motor Bus Company Sdn Bhd | https://ms.wikipedia.org/wiki/Johore_Motor_Bus_Company_Sdn_Bhd
+2026-10-07 00:45:00 INFO    [Scraped] ms.wikipedia.org   159 words | Anaconda (filem 2025) | https://ms.wikipedia.org/wiki/Anaconda_(filem_2025)
+2026-10-07 00:45:00 INFO    [Filtered] too_short | Anaconda (filem 2025) | https://ms.wikipedia.org/wiki/Anaconda_(filem_2025)
+2026-10-07 00:45:01 INFO    [Scraped] ms.wikipedia.org   502 words | Kementerian Perdagangan Dalam Negeri dan Kos Sara Hidup (Malaysia) | https://ms.wikipedia.org/wiki/Kementerian_Perdagangan_Dalam_Negeri_dan_Kos_Sara_Hidup_(Malaysia)
+2026-10-07 00:45:01 INFO    [Chunked] 2 chunks (622 tokens) | Kementerian Perdagangan Dalam Negeri dan Kos Sara Hidup (Mal
+2026-10-07 00:45:01 INFO    [Indexed] 2 chunks -> data/live_knowledge_chunks.jsonl
+2026-10-07 00:45:01 INFO    [Cycle] #5 done in 10s | Scraped=6 Filtered=3 (not_malay=1, duplicate_content=1, too_short=1) Chunked=9 Indexed=9 chroma=0 | skipped_seen=46 feed_errors=0
+2026-10-07 00:45:01 INFO    [Sleep] next cycle in 18.3 min (cycle took 10s)
+2026-10-07 01:03:20 INFO    [Cycle] #6 start (2026-10-06T17:03:20Z)
+2026-10-07 01:03:20 INFO    [Feed] utusan: 10 entries, 0 new
+2026-10-07 01:03:20 INFO    [Feed] kosmo: 10 entries, 0 new
+2026-10-07 01:03:20 INFO    [Feed] astro_awani: 25 entries, 0 new
+2026-10-07 01:03:20 INFO    [Feed] wikipedia: 3 changed articles >= 1200 bytes, 2 to fetch
+2026-10-07 01:03:22 INFO    [Scraped] ms.wikipedia.org   417 words | Ahmad Daud | https://ms.wikipedia.org/wiki/Ahmad_Daud
+2026-10-07 01:03:22 INFO    [Chunked] 2 chunks (591 tokens) | Ahmad Daud
+2026-10-07 01:03:22 INFO    [Indexed] 2 chunks -> data/live_knowledge_chunks.jsonl
+2026-10-07 01:03:24 INFO    [Scraped] ms.wikipedia.org  2927 words | Saloma | https://ms.wikipedia.org/wiki/Saloma
+2026-10-07 01:03:24 INFO    [Chunked] 15 chunks (4840 tokens) | Saloma
+2026-10-07 01:03:24 INFO    [Indexed] 15 chunks -> data/live_knowledge_chunks.jsonl
+2026-10-07 01:03:24 INFO    [Cycle] #6 done in 4s | Scraped=2 Filtered=0 (-) Chunked=17 Indexed=17 chroma=0 | skipped_seen=46 feed_errors=0
+2026-10-07 01:03:24 INFO    [Sleep] next cycle in 18.9 min (cycle took 4s)
+2026-10-07 01:22:17 INFO    [Cycle] #7 start (2026-10-06T17:22:17Z)
+2026-10-07 01:22:17 INFO    [Feed] utusan: 10 entries, 0 new
+2026-10-07 01:22:17 INFO    [Feed] kosmo: 10 entries, 0 new
+2026-10-07 01:22:18 INFO    [Feed] astro_awani: 25 entries, 0 new
+2026-10-07 01:22:18 INFO    [Feed] wikipedia: 3 changed articles >= 1200 bytes, 2 to fetch
+2026-10-07 01:22:19 INFO    [Scraped] ms.wikipedia.org   166 words | PL, I Love You | https://ms.wikipedia.org/wiki/PL,_I_Love_You
+2026-10-07 01:22:19 INFO    [Filtered] too_short | PL, I Love You | https://ms.wikipedia.org/wiki/PL,_I_Love_You
+2026-10-07 01:22:21 INFO    [Scraped] ms.wikipedia.org    45 words | Filemografi Diana Danielle | https://ms.wikipedia.org/wiki/Filemografi_Diana_Danielle
+2026-10-07 01:22:21 INFO    [Filtered] too_short | Filemografi Diana Danielle | https://ms.wikipedia.org/wiki/Filemografi_Diana_Danielle
+2026-10-07 01:22:21 INFO    [Cycle] #7 done in 4s | Scraped=2 Filtered=2 (too_short=2) Chunked=0 Indexed=0 chroma=0 | skipped_seen=46 feed_errors=0
+2026-10-07 01:22:21 INFO    [Sleep] next cycle in 18.1 min (cycle took 4s)
