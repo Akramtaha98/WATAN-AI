@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ImagePlus, LoaderCircle, X } from "lucide-react";
 import { extractCoreImageText } from "../lib/ocr-content";
+import { improveOcrContrast } from "../lib/ocr-image";
 
 export default function PhotoReader({ text, onTextChange, onBusyChange, disabled }) {
   const input = useRef(null);
@@ -82,9 +83,20 @@ export default function PhotoReader({ text, onTextChange, onBusyChange, disabled
       });
       if (generation.current !== id) return;
       worker.current = activeWorker;
-      const result = await activeWorker.recognize(canvas);
+      const context = canvas.getContext("2d");
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+      improveOcrContrast(pixels.data);
+      context.putImageData(pixels, 0, 0);
+      await activeWorker.setParameters({ tessedit_pageseg_mode: "3" });
+      let result = await activeWorker.recognize(canvas);
       if (generation.current !== id) return;
-      const extracted = extractCoreImageText(result.data.text);
+      let extracted = extractCoreImageText(result.data.text);
+      if (!extracted) {
+        await activeWorker.setParameters({ tessedit_pageseg_mode: "11" });
+        result = await activeWorker.recognize(canvas);
+        if (generation.current !== id) return;
+        extracted = extractCoreImageText(result.data.text);
+      }
       onTextChange(extracted);
       if (!extracted) setError("Tiada kandungan utama ditemui. Cuba gambar soalan atau dokumen yang lebih jelas.");
     } catch {
@@ -122,7 +134,7 @@ export default function PhotoReader({ text, onTextChange, onBusyChange, disabled
           <p><LoaderCircle size={14} className="spin" /> Membaca teks gambar<span>{progress}%</span></p>
           <progress max="100" value={progress} aria-label="Kemajuan membaca gambar" />
         </div> : <>
-          <div className="photo-result-heading"><Check size={14} /> Kandungan utama untuk disemak</div>
+          <div className="photo-result-heading">{text.trim() && <Check size={14} />} {text.trim() ? "Kandungan utama untuk disemak" : "Teks belum dapat dibaca"}</div>
           <label>Semak teks sebelum menghantar
             <textarea className="photo-text" value={text} disabled={disabled}
               onChange={(event) => onTextChange(event.target.value)} rows={3} />
