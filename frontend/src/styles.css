@@ -308,9 +308,19 @@ button:focus-visible, textarea:focus-visible {
 .composer:hover:not(.is-disabled) { border-color: rgba(18,55,42,.24); }
 .composer.is-disabled { opacity: .74; }
 .composer textarea { width: 100%; min-height: 28px; max-height: 148px; resize: none; overflow-y: auto; padding: 2px 4px 0 0; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 13px; line-height: 1.55; }
-.photo-reader { margin-bottom: 10px; }
-.photo-upload { display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); cursor: pointer; font: inherit; font-size: 12px; }
-.photo-upload:hover { border-color: #d99d36; }
+.photo-reader { margin-bottom: 14px; }
+.photo-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.photo-upload { display: inline-flex; align-items: center; gap: 9px; padding: 5px 12px 5px 5px; border: 1px solid var(--line); border-radius: 99px; background: transparent; color: var(--ink); cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; transition: background .18s, border-color .18s, transform .18s; }
+.photo-upload-icon { display: grid; place-items: center; width: 29px; height: 29px; border-radius: 50%; background: rgba(75,135,103,.12); color: var(--ink); }
+.photo-upload:hover:not(:disabled) { border-color: rgba(217,157,54,.6); background: rgba(217,157,54,.07); transform: translateY(-1px); }
+.photo-upload:focus-visible { outline: 2px solid #d99d36; outline-offset: 3px; }
+.photo-format { padding-left: 9px; border-left: 1px solid var(--line); font-size: 9px; font-weight: 400; color: var(--ink-soft); }
+.photo-language { color: var(--ink-soft); font-size: 10px; letter-spacing: .02em; }
+.photo-result-heading { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; color: var(--ink); font-size: 11px; font-weight: 600; }
+.photo-progress p { margin: 5px 0 10px; }
+.photo-progress p span { margin-left: auto; color: var(--ink-soft); }
+.photo-progress progress { width: 100%; height: 5px; accent-color: #d99d36; }
+@media (max-width: 480px) { .photo-format { display: none; } .photo-language { font-size: 9px; } }
 .photo-upload:disabled { opacity: .5; cursor: wait; }
 .photo-attachment { margin-top: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; max-height: 210px; overflow-y: auto; }
 .photo-heading { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }

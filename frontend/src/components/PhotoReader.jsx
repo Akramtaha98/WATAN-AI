@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ImagePlus, LoaderCircle, X } from "lucide-react";
+import { Check, ImagePlus, LoaderCircle, X } from "lucide-react";
 
 export default function PhotoReader({ text, onTextChange, onBusyChange, disabled }) {
   const input = useRef(null);
@@ -9,8 +9,6 @@ export default function PhotoReader({ text, onTextChange, onBusyChange, disabled
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
-  const [language, setLanguage] = useState("ms");
-  const [engine, setEngine] = useState("");
 
   useEffect(() => () => {
     generation.current += 1;
@@ -62,20 +60,18 @@ export default function PhotoReader({ text, onTextChange, onBusyChange, disabled
       try {
         const response = await fetch("/api/ocr", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ image, language }), signal: AbortSignal.timeout(58000),
+          body: JSON.stringify({ image, language: "ms" }), signal: AbortSignal.timeout(58000),
         });
         if (response.ok) remote = await response.json();
       } catch { /* Browser OCR remains available when the university service is offline. */ }
       if (generation.current !== id) return;
       if (remote && typeof remote.text === "string") {
         onTextChange(remote.text.trim());
-        setEngine("PaddleOCR · H200");
         if (!remote.text.trim()) setError("Tiada teks dapat dibaca. Cuba gambar yang lebih jelas.");
         return;
       }
       const { createWorker } = await import("tesseract.js");
-      setEngine("OCR pelayar");
-      activeWorker = await createWorker(language === "ch" ? "chi_sim+chi_tra+eng" : "msa+eng", 1, {
+      activeWorker = await createWorker("msa+eng", 1, {
         logger: (event) => {
           if (generation.current === id && event.status === "recognizing text") {
             setProgress(Math.round(event.progress * 100));
@@ -105,27 +101,31 @@ export default function PhotoReader({ text, onTextChange, onBusyChange, disabled
     <div className="photo-reader">
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" hidden
         onChange={(event) => { read(event.target.files?.[0]); event.target.value = ""; }} />
-      <button type="button" className="photo-upload" disabled={disabled || busy}
-        onClick={() => input.current?.click()} title="Baca teks daripada gambar">
-        <ImagePlus size={16} /> Muat naik gambar
-      </button>
-      <select className="photo-upload" aria-label="Bahasa gambar" value={language} disabled={disabled || busy}
-        onChange={(event) => setLanguage(event.target.value)}>
-        <option value="ms">Melayu / English</option>
-        <option value="ch">中文 / English</option>
-      </select>
+      <div className="photo-toolbar">
+        <button type="button" className="photo-upload" disabled={disabled || busy}
+          onClick={() => input.current?.click()} title="Baca teks Bahasa Melayu daripada gambar">
+          <span className="photo-upload-icon"><ImagePlus size={17} /></span>
+          <span>Lampirkan gambar</span>
+          <span className="photo-format">JPG · PNG</span>
+        </button>
+        <span className="photo-language">Bahasa Melayu</span>
+      </div>
       {photo && <div className="photo-attachment">
         <div className="photo-heading">
           <img src={photo.url} alt="Pratonton gambar yang dipilih" />
           <span>{photo.name}</span>
           <button type="button" className="icon-button" onClick={remove} disabled={disabled} aria-label="Buang gambar"><X size={16} /></button>
         </div>
-        {busy ? <p role="status"><LoaderCircle size={14} className="spin" /> Membaca gambar… {progress}%</p> : <>
-          <label>Teks daripada gambar — semak dan betulkan jika perlu
+        {busy ? <div className="photo-progress" role="status">
+          <p><LoaderCircle size={14} className="spin" /> Membaca teks gambar<span>{progress}%</span></p>
+          <progress max="100" value={progress} aria-label="Kemajuan membaca gambar" />
+        </div> : <>
+          <div className="photo-result-heading"><Check size={14} /> Teks sedia untuk disemak</div>
+          <label>Semak teks sebelum menghantar
             <textarea className="photo-text" value={text} disabled={disabled}
               onChange={(event) => onTextChange(event.target.value)} rows={3} />
           </label>
-          <small>{text.length} aksara · {engine}</small>
+          <small>{text.length} aksara · Anda boleh membetulkan teks di atas.</small>
         </>}
       </div>}
       {error && <p className="photo-error" role="alert">{error}</p>}
