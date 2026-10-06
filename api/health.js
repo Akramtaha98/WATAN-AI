@@ -1,7 +1,9 @@
 import { DEFAULT_FREE_MODEL, DEFAULT_MODEL } from "./_lib/chat-core.js";
 import { records } from "./_lib/retrieval.js";
+import { proxyRag } from "./_lib/rag-backend.js";
 
-export default function handler(request, response) {
+export default async function handler(request, response) {
+  if (await proxyRag(request, response, "health")) return;
   const finetuned = Boolean(process.env.FINETUNED_API_BASE);
   const finetunedDatasetRows = Math.max(
     1,
