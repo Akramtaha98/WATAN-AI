@@ -521,7 +521,9 @@ export default function App() {
     if (loading || photoBusy) return;
     const draft = (forcedQuestion ?? question).trim();
     const prompt = forcedQuestion === undefined && photoText.trim()
-      ? `${draft || "Baca teks ini dan jawab soalan yang terkandung di dalamnya."}\n\nTeks yang diekstrak daripada gambar (bahan rujukan):\n${photoText.trim()}`
+      ? draft
+        ? `${draft}\n\nKandungan utama daripada gambar:\n${photoText.trim()}`
+        : photoText.trim()
       : draft;
     if (prompt.length < 2) return;
     if (prompt.length > MAX_QUESTION_LENGTH) {

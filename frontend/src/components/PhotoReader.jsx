@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ImagePlus, LoaderCircle, X } from "lucide-react";
+import { extractCoreImageText } from "../lib/ocr-content";
 
 export default function PhotoReader({ text, onTextChange, onBusyChange, disabled }) {
   const input = useRef(null);
@@ -66,8 +67,9 @@ export default function PhotoReader({ text, onTextChange, onBusyChange, disabled
       } catch { /* Browser OCR remains available when the university service is offline. */ }
       if (generation.current !== id) return;
       if (remote && typeof remote.text === "string") {
-        onTextChange(remote.text.trim());
-        if (!remote.text.trim()) setError("Tiada teks dapat dibaca. Cuba gambar yang lebih jelas.");
+        const extracted = extractCoreImageText(remote.text);
+        onTextChange(extracted);
+        if (!extracted) setError("Tiada kandungan utama ditemui. Cuba gambar soalan atau dokumen yang lebih jelas.");
         return;
       }
       const { createWorker } = await import("tesseract.js");
@@ -82,9 +84,9 @@ export default function PhotoReader({ text, onTextChange, onBusyChange, disabled
       worker.current = activeWorker;
       const result = await activeWorker.recognize(canvas);
       if (generation.current !== id) return;
-      const extracted = result.data.text.trim();
+      const extracted = extractCoreImageText(result.data.text);
       onTextChange(extracted);
-      if (!extracted) setError("Tiada teks dapat dibaca. Cuba gambar yang lebih jelas atau taip teks di bawah.");
+      if (!extracted) setError("Tiada kandungan utama ditemui. Cuba gambar soalan atau dokumen yang lebih jelas.");
     } catch {
       if (generation.current === id) setError("Gambar tidak dapat dibaca. Semak sambungan internet dan cuba lagi.");
     } finally {
@@ -120,12 +122,12 @@ export default function PhotoReader({ text, onTextChange, onBusyChange, disabled
           <p><LoaderCircle size={14} className="spin" /> Membaca teks gambar<span>{progress}%</span></p>
           <progress max="100" value={progress} aria-label="Kemajuan membaca gambar" />
         </div> : <>
-          <div className="photo-result-heading"><Check size={14} /> Teks sedia untuk disemak</div>
+          <div className="photo-result-heading"><Check size={14} /> Kandungan utama untuk disemak</div>
           <label>Semak teks sebelum menghantar
             <textarea className="photo-text" value={text} disabled={disabled}
               onChange={(event) => onTextChange(event.target.value)} rows={3} />
           </label>
-          <small>{text.length} aksara · Anda boleh membetulkan teks di atas.</small>
+          <small>{text.length} aksara · Teks menu dan butang ditapis. Semak kandungan sebelum menghantar.</small>
         </>}
       </div>}
       {error && <p className="photo-error" role="alert">{error}</p>}
