@@ -57,3 +57,4 @@ train_v2.log
 nohup.out
 datasets/scraped/cot_cache.jsonl
 *.bak
+*.bak
