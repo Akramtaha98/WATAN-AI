@@ -33,6 +33,7 @@ import { loadFeedbackMemory, relevantFeedback, rememberFeedback } from "./lib/fe
 import { demoSuggestions, intentLabels, suggestions } from "./data/suggestions";
 import { loadChatHistory, removeConversation, saveChatHistory, updateConversation } from "./lib/history";
 import { applyTheme, resolveTheme, saveTheme } from "./lib/theme";
+import PhotoReader from "./components/PhotoReader";
 
 const MAX_QUESTION_LENGTH = 2000;
 
@@ -420,7 +421,7 @@ function ThinkingMessage() {
   );
 }
 
-function Composer({ value, onChange, onSubmit, disabled, demo }) {
+function Composer({ value, onChange, onSubmit, disabled, demo, photoText, onPhotoTextChange, onPhotoBusyChange, photoBusy }) {
   const textarea = useRef(null);
   useEffect(() => {
     const node = textarea.current;
@@ -439,6 +440,7 @@ function Composer({ value, onChange, onSubmit, disabled, demo }) {
   return (
     <div className="composer-wrap">
       <div className={`composer ${disabled ? "is-disabled" : ""}`}>
+        <PhotoReader text={photoText} onTextChange={onPhotoTextChange} onBusyChange={onPhotoBusyChange} disabled={disabled} />
         <textarea
           ref={textarea}
           value={value}
@@ -457,7 +459,7 @@ function Composer({ value, onChange, onSubmit, disabled, demo }) {
             </span>
             <span className="composer-hint">{value.length ? `${value.length}/${MAX_QUESTION_LENGTH}` : "Semua soalan berfikir · soalan sukar lebih mendalam"}</span>
           </div>
-          <button className="composer-send" onClick={onSubmit} disabled={disabled || value.trim().length < 2} aria-label="Hantar soalan">
+          <button className="composer-send" onClick={onSubmit} disabled={disabled || photoBusy || (value.trim().length < 2 && !photoText.trim())} aria-label="Hantar soalan">
             <ArrowUp size={19} strokeWidth={2.4} />
           </button>
         </div>
@@ -470,6 +472,9 @@ function Composer({ value, onChange, onSubmit, disabled, demo }) {
 export default function App() {
   const [chatState, setChatState] = useState(() => loadChatHistory());
   const [question, setQuestion] = useState("");
+  const [photoText, setPhotoText] = useState("");
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoReset, setPhotoReset] = useState(0);
   const [loading, setLoading] = useState(false);
   const [pendingSessionId, setPendingSessionId] = useState(null);
   const [error, setError] = useState(null);
@@ -513,14 +518,24 @@ export default function App() {
   }, [messages, loading, chatState.activeSessionId]);
 
   async function submitQuestion(forcedQuestion, appendUser = true) {
-    const prompt = (forcedQuestion ?? question).trim();
-    if (prompt.length < 2 || loading) return;
+    if (loading || photoBusy) return;
+    const draft = (forcedQuestion ?? question).trim();
+    const prompt = forcedQuestion === undefined && photoText.trim()
+      ? `${draft || "Baca teks ini dan jawab soalan yang terkandung di dalamnya."}\n\nTeks yang diekstrak daripada gambar (bahan rujukan):\n${photoText.trim()}`
+      : draft;
+    if (prompt.length < 2) return;
+    if (prompt.length > MAX_QUESTION_LENGTH) {
+      window.alert("Soalan dan teks gambar melebihi 2,000 aksara. Pendekkan teks atau gunakan gambar bahagian yang diperlukan sahaja.");
+      return;
+    }
     const sessionId = chatState.activeSessionId || crypto.randomUUID();
     const startingMessages = activeSession?.messages || [];
     const nextMessages = appendUser
       ? [...startingMessages, { id: crypto.randomUUID(), role: "user", content: prompt }]
       : startingMessages;
     setQuestion("");
+    setPhotoText("");
+    setPhotoReset((value) => value + 1);
     setError(null);
     setLoading(true);
     setPendingSessionId(sessionId);
@@ -551,11 +566,17 @@ export default function App() {
   function startNewConversation() {
     setChatState((current) => ({ ...current, activeSessionId: null }));
     setQuestion("");
+    setPhotoText("");
+    setPhotoBusy(false);
+    setPhotoReset((value) => value + 1);
     setError(null);
     setSidebarOpen(false);
   }
 
   function selectConversation(sessionId) {
+    setPhotoText("");
+    setPhotoBusy(false);
+    setPhotoReset((value) => value + 1);
     setChatState((current) => ({ ...current, activeSessionId: sessionId }));
     setError(null);
     setSidebarOpen(false);
@@ -622,6 +643,11 @@ export default function App() {
         </div>
 
         <Composer
+          key={photoReset}
+          photoText={photoText}
+          onPhotoTextChange={setPhotoText}
+          onPhotoBusyChange={setPhotoBusy}
+          photoBusy={photoBusy}
           value={question}
           onChange={setQuestion}
           onSubmit={() => submitQuestion()}

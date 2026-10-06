@@ -4,6 +4,9 @@
   "buildCommand": "npm run build",
   "outputDirectory": "frontend/dist",
   "functions": {
+    "api/ocr.js": {
+      "maxDuration": 60
+    },
     "api/chat.js": {
       "maxDuration": 60
     },

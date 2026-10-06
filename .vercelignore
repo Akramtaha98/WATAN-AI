@@ -12,5 +12,7 @@ app/scripts
 app/*.py
 /tests
 requirements.txt
+scripts/serve_photo_ocr.py
+*.traineddata
 *.bak-*
 *.sqlite3

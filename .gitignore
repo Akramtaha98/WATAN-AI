@@ -16,6 +16,7 @@ data/*.jsonl.rejected
 data_eval/*.csv
 *.csv
 *.log
+*.traineddata
 
 # ---- Python, notebooks, and OS noise ----
 __pycache__/
