@@ -45,3 +45,14 @@ unsloth_compiled_cache/
 *.gguf
 *.rejected
 probe.html
+datasets/scraped/raw_dbp.jsonl
+qwen_dbp_v1_3k/
+qwen_dbp_v2/
+merged_v2/
+llama.cpp/
+chroma_db/
+*.gguf
+merge.log
+train_v2.log
+nohup.out
+datasets/scraped/cot_cache.jsonl

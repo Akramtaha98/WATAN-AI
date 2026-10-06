@@ -31,7 +31,7 @@ from urllib.parse import parse_qsl, urlencode, urljoin, urlparse, urlunparse
 import httpx
 from bs4 import BeautifulSoup
 
-START_URL = "https://prpm.dbp.gov.my/CariKhidmatNasihat"
+START_URL = "https://kndbp.dbp.gov.my/soalanlazim/nb_soalan_lazim.aspx"
 OUT_DEFAULT = "dbp_scraped_dataset.jsonl"
 SYSTEM_PROMPT = ("Anda ialah WARISAN, pembantu bahasa Melayu berautoriti yang mematuhi "
                  "sepenuhnya piawaian Tatabahasa Dewan dan Kamus Dewan (DBP).")
@@ -193,9 +193,54 @@ def parse_block(block):
     return {"question": q, "answer": a, "tag": clean(tag) if tag else "Umum"}
 
 
+def _hdr(t):
+    return re.sub(r"\s+", " ", t).strip().lower()
+
+
+def _cell_text(cell):
+    """<br> -> newline; join text nodes WITHOUT separators (the portal wraps words in empty <strong> tags)."""
+    for br in cell.find_all("br"):
+        br.replace_with("\n")
+    return clean(cell.get_text(""))
+
+
+def parse_table(soup):
+    """Grid layout (ASP.NET GridView): header row with Soalan / Jawapan / Klasifikasi columns."""
+    items = []
+    for table in soup.find_all("table"):
+        found = None
+        for tr in table.find_all("tr"):
+            if tr.find_parent("table") is not table:       # skip rows of nested tables
+                continue
+            names = [_hdr(c.get_text(" ", strip=True)) for c in tr.find_all(["th", "td"], recursive=False)]
+            if "soalan" in names and "jawapan" in names:
+                found = (tr, names)
+                break
+        if not found:
+            continue
+        tr0, names = found
+        qi, ai = names.index("soalan"), names.index("jawapan")
+        ti = next((i for i, n in enumerate(names) if n.startswith("klasifikasi") or n in ("kategori", "tag")), None)
+        for tr in tr0.find_all_next("tr"):                  # header may be in <thead>, rows in <tbody>
+            if tr.find_parent("table") is not table:
+                continue
+            cells = tr.find_all(["td", "th"], recursive=False)
+            if len(cells) <= max(qi, ai) or tr.find("th"):
+                continue                                   # pager / footer / repeated header row
+            q = _cell_text(cells[qi])
+            a = _cell_text(cells[ai])
+            if len(q) < 10 or len(a) < 15:
+                continue
+            tag = clean(cells[ti].get_text(" ", strip=True)) if ti is not None and len(cells) > ti else ""
+            items.append({"question": q, "answer": a, "tag": tag or "Umum"})
+    return items
+
+
 def parse_page(html):
     soup = BeautifulSoup(html, "lxml")
-    items = [x for x in (parse_block(b) for b in find_blocks(soup)) if x]
+    items = parse_table(soup)
+    if not items:
+        items = [x for x in (parse_block(b) for b in find_blocks(soup)) if x]
     return soup, items
 
 
