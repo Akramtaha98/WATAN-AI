@@ -1,0 +1,77 @@
+{
+  "interval_min": 20.0,
+  "interval_jitter": 0.1,
+  "cycle_timeout_min": 45.0,
+  "max_articles_per_cycle": 200,
+  "db_path": "data/crawled_history.db",
+  "out_path": "data/live_knowledge_chunks.jsonl",
+  "log_path": "logs/crawler.log",
+  "metrics_path": "data/crawler_metrics.json",
+  "lock_path": "data/crawler.lock",
+  "user_agent": "WarisanBot/1.0 (UKM WaRiSAN Melayu research; akramtaha30@gmail.com)",
+  "concurrency": 4,
+  "delay": 1.5,
+  "retries": 4,
+  "timeout": 30.0,
+  "ignore_ai_optout": false,
+  "min_words": 150,
+  "min_doc_quality": 0.45,
+  "min_chunk_quality": 0.5,
+  "max_age_days": 7,
+  "fetch_full_below_words": 250,
+  "max_english_ratio": 0.1,
+  "min_malay_para_ratio": 0.7,
+  "fasttext_model": "",
+  "lang_min_conf": 0.8,
+  "chunk_min": 250,
+  "chunk_max": 350,
+  "chunk_overlap": 40,
+  "tokenizer": "BAAI/bge-m3",
+  "lexicon": "",
+  "chroma_enable": false,
+  "chroma_dir": "data/chroma_live",
+  "chroma_collection": "general_knowledge_bge_m3",
+  "embed_model": "BAAI/bge-m3",
+  "embed_device": "cuda",
+  "embed_fp16": true,
+  "embed_batch": 16,
+  "feeds": [
+    {
+      "name": "utusan",
+      "url": "https://www.utusan.com.my/feed/",
+      "category": "",
+      "enabled": true,
+      "body_selector": ""
+    },
+    {
+      "name": "kosmo",
+      "url": "https://www.kosmo.com.my/feed/",
+      "category": "",
+      "enabled": true,
+      "body_selector": ""
+    },
+    {
+      "name": "astro_awani",
+      "url": "https://www.astroawani.com/rss/latest/public",
+      "category": "",
+      "enabled": true,
+      "body_selector": "div.article-body-field",
+      "_note": "URL not verified - edit if it 404s"
+    },
+    {
+      "name": "berita_harian",
+      "url": "https://www.bharian.com.my/rss/latest",
+      "category": "",
+      "enabled": false,
+      "body_selector": "",
+      "_note": "URL not verified; auto-skipped if robots.txt disallows / opts out of AI crawlers"
+    }
+  ],
+  "wikipedia": {
+    "enabled": true,
+    "api": "https://ms.wikipedia.org/w/api.php",
+    "max_per_cycle": 60,
+    "min_bytes": 1200,
+    "cooldown_hours": 24
+  }
+}

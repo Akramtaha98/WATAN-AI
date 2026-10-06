@@ -1,0 +1,64 @@
+2026-10-06 23:26:10 INFO    token counter: BAAI/bge-m3
+2026-10-06 23:26:10 INFO    language id: lexicon gate only (install fasttext or langdetect for a second opinion)
+2026-10-06 23:26:10 INFO    [Start] interval=20.0 min, out=data/live_knowledge_chunks.jsonl, db=data/crawled_history.db, chroma=off, pid=466708
+2026-10-06 23:26:10 INFO    [Cycle] #1 start (2026-10-06T15:26:10Z)
+2026-10-06 23:26:10 INFO    [Feed] utusan: 10 entries, 0 new
+2026-10-06 23:26:10 INFO    [Feed] kosmo: 10 entries, 0 new
+2026-10-06 23:26:11 INFO    [Feed] astro_awani: 25 entries, 0 new
+2026-10-06 23:26:11 INFO    [Feed] wikipedia: 1 changed articles >= 1200 bytes, 0 to fetch
+2026-10-06 23:26:11 INFO    [Cycle] #1 done in 1s | Scraped=0 Filtered=0 (-) Chunked=0 Indexed=0 chroma=0 | skipped_seen=46 feed_errors=0
+2026-10-06 23:26:11 INFO    [Sleep] next cycle in 21.7 min (cycle took 1s)
+2026-10-06 23:47:54 INFO    [Cycle] #2 start (2026-10-06T15:47:54Z)
+2026-10-06 23:47:54 INFO    [Feed] utusan: 10 entries, 0 new
+2026-10-06 23:47:54 INFO    [Feed] kosmo: 10 entries, 0 new
+2026-10-06 23:47:56 INFO    [Scraped] astro_awani      178 words | Mesir hantar lebih 2,600 tan bantuan ke Gaza | https://www.astroawani.com/berita-dunia/mesir-hantar-lebih-2600-tan-bantuan-ke-gaza
+2026-10-06 23:47:56 INFO    [Chunked] 1 chunks (233 tokens) | Mesir hantar lebih 2,600 tan bantuan ke Gaza
+2026-10-06 23:47:56 INFO    [Indexed] 1 chunks -> data/live_knowledge_chunks.jsonl
+2026-10-06 23:47:57 INFO    [Scraped] astro_awani      734 words | AI bukan alasan jauhi STEM, sebaliknya buka peluang baharu - Chang | https://www.astroawani.com/berita-malaysia/ai-bukan-alasan-jauhi-stem-sebaliknya-buka-peluang-baharu-chang
+2026-10-06 23:47:57 INFO    [Chunked] 4 chunks (1185 tokens) | AI bukan alasan jauhi STEM, sebaliknya buka peluang baharu -
+2026-10-06 23:47:57 INFO    [Indexed] 4 chunks -> data/live_knowledge_chunks.jsonl
+2026-10-06 23:47:57 INFO    [Feed] astro_awani: 25 entries, 2 new
+2026-10-06 23:47:58 INFO    [Feed] wikipedia: 2 changed articles >= 1200 bytes, 1 to fetch
+2026-10-06 23:47:59 INFO    [Scraped] ms.wikipedia.org   587 words | Khalifah (kumpulan muzik) | https://ms.wikipedia.org/wiki/Khalifah_(kumpulan_muzik)
+2026-10-06 23:47:59 INFO    [Chunked] 3 chunks (853 tokens) | Khalifah (kumpulan muzik)
+2026-10-06 23:47:59 INFO    [Indexed] 3 chunks -> data/live_knowledge_chunks.jsonl
+2026-10-06 23:47:59 INFO    [Cycle] #2 done in 5s | Scraped=3 Filtered=0 (-) Chunked=8 Indexed=8 chroma=0 | skipped_seen=44 feed_errors=0
+2026-10-06 23:47:59 INFO    [Sleep] next cycle in 18.6 min (cycle took 5s)
+2026-10-07 00:06:35 INFO    [Cycle] #3 start (2026-10-06T16:06:35Z)
+2026-10-07 00:06:35 INFO    [Feed] utusan: 10 entries, 0 new
+2026-10-07 00:06:35 INFO    [Feed] kosmo: 10 entries, 0 new
+2026-10-07 00:06:37 INFO    [Scraped] astro_awani      304 words | Bawa masuk skru pun tidak boleh, bagaimana mahu bina semula Gaza? – Ah | https://www.astroawani.com/berita-dunia/bawa-masuk-skru-pun-tidak-boleh-bagaimana-mahu-bina-semula-gaza--ahmad-fahmi
+2026-10-07 00:06:37 INFO    [Chunked] 2 chunks (464 tokens) | Bawa masuk skru pun tidak boleh, bagaimana mahu bina semula 
+2026-10-07 00:06:37 INFO    [Indexed] 2 chunks -> data/live_knowledge_chunks.jsonl
+2026-10-07 00:06:39 INFO    [Scraped] astro_awani      693 words | Berita tempatan pilihan sepanjang hari ini | https://www.astroawani.com/berita-malaysia/berita-tempatan-pilihan-sepanjang-hari-ini-237
+2026-10-07 00:06:39 INFO    [Chunked] 4 chunks (1085 tokens) | Berita tempatan pilihan sepanjang hari ini
+2026-10-07 00:06:39 INFO    [Indexed] 4 chunks -> data/live_knowledge_chunks.jsonl
+2026-10-07 00:06:39 INFO    [Feed] astro_awani: 25 entries, 2 new
+2026-10-07 00:06:39 INFO    [Feed] wikipedia: 2 changed articles >= 1200 bytes, 1 to fetch
+2026-10-07 00:06:40 INFO    [Scraped] ms.wikipedia.org   280 words | Azfar Thaqif | https://ms.wikipedia.org/wiki/Azfar_Thaqif
+2026-10-07 00:06:40 INFO    [Chunked] 2 chunks (514 tokens) | Azfar Thaqif
+2026-10-07 00:06:40 INFO    [Indexed] 2 chunks -> data/live_knowledge_chunks.jsonl
+2026-10-07 00:06:40 INFO    [Cycle] #3 done in 5s | Scraped=3 Filtered=0 (-) Chunked=8 Indexed=8 chroma=0 | skipped_seen=44 feed_errors=0
+2026-10-07 00:06:40 INFO    [Sleep] next cycle in 19.6 min (cycle took 5s)
+2026-10-07 00:26:19 INFO    [Cycle] #4 start (2026-10-06T16:26:19Z)
+2026-10-07 00:26:20 INFO    [Feed] utusan: 10 entries, 0 new
+2026-10-07 00:26:22 INFO    [Scraped] kosmo            177 words | Pekerja lompat kaunter, kedai disamun lelaki berkapak | https://www.kosmo.com.my/2026/10/07/pekerja-lompat-kaunter-kedai-disamun-lelaki-berkapak
+2026-10-07 00:26:22 INFO    [Chunked] 1 chunks (261 tokens) | Pekerja lompat kaunter, kedai disamun lelaki berkapak
+2026-10-07 00:26:22 INFO    [Indexed] 1 chunks -> data/live_knowledge_chunks.jsonl
+2026-10-07 00:26:22 INFO    [Feed] kosmo: 10 entries, 1 new
+2026-10-07 00:26:23 INFO    [Scraped] astro_awani      495 words | Rakyat wajar tahu siapa calon PM jika BN-Pas menang PRU16 – Penganalis | https://www.astroawani.com/berita-politik/rakyat-wajar-tahu-siapa-calon-pm-jika-bn-pas-menang-pru16--penganalisis
+2026-10-07 00:26:23 INFO    [Chunked] 3 chunks (769 tokens) | Rakyat wajar tahu siapa calon PM jika BN-Pas menang PRU16 – 
+2026-10-07 00:26:23 INFO    [Indexed] 3 chunks -> data/live_knowledge_chunks.jsonl
+2026-10-07 00:26:25 INFO    [Scraped] astro_awani      256 words | Kawasan panas baharu Ebola makin meningkat di Kivu Utara, timur Congo  | https://www.astroawani.com/berita-dunia/kawasan-panas-baharu-ebola-makin-meningkat-di-kivu-utara-timur-congo-msf
+2026-10-07 00:26:25 INFO    [Chunked] 2 chunks (403 tokens) | Kawasan panas baharu Ebola makin meningkat di Kivu Utara, ti
+2026-10-07 00:26:25 INFO    [Indexed] 2 chunks -> data/live_knowledge_chunks.jsonl
+2026-10-07 00:26:26 INFO    [Scraped] astro_awani      231 words | Konflik Yaman: 184,000 penduduk tinggalkan kediaman sejak Ogos, amaran | https://www.astroawani.com/berita-dunia/konflik-yaman-184000-penduduk-tinggalkan-kediaman-sejak-ogos-amaran-agensi-pbb
+2026-10-07 00:26:26 INFO    [Chunked] 1 chunks (345 tokens) | Konflik Yaman: 184,000 penduduk tinggalkan kediaman sejak Og
+2026-10-07 00:26:26 INFO    [Indexed] 1 chunks -> data/live_knowledge_chunks.jsonl
+2026-10-07 00:26:26 INFO    [Feed] astro_awani: 25 entries, 3 new
+2026-10-07 00:26:27 INFO    [Feed] wikipedia: 2 changed articles >= 1200 bytes, 1 to fetch
+2026-10-07 00:26:30 INFO    [Scraped] ms.wikipedia.org   198 words | NTT, Inc. | https://ms.wikipedia.org/wiki/NTT,_Inc.
+2026-10-07 00:26:30 INFO    [Chunked] 1 chunks (237 tokens) | NTT, Inc.
+2026-10-07 00:26:30 INFO    [Indexed] 1 chunks -> data/live_knowledge_chunks.jsonl
+2026-10-07 00:26:30 INFO    [Cycle] #4 done in 11s | Scraped=5 Filtered=0 (-) Chunked=8 Indexed=8 chroma=0 | skipped_seen=42 feed_errors=0
+2026-10-07 00:26:30 INFO    [Sleep] next cycle in 18.4 min (cycle took 11s)

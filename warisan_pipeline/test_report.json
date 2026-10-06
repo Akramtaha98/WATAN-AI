@@ -1,0 +1,27 @@
+{
+  "seconds": 28.9,
+  "collected": 41,
+  "rejected_too_short": 7,
+  "after_clean_and_language": 34,
+  "after_dedup": 34,
+  "chunks_written": 61,
+  "informal_replacements": 5,
+  "chunks_by_domain": {
+    "bahasa_dan_sastera": 32,
+    "hiburan_media": 4,
+    "sukan": 2,
+    "pendidikan": 4,
+    "undang_undang_jenayah": 10,
+    "sains_teknologi": 2,
+    "politik_kerajaan": 2,
+    "umum": 3,
+    "antarabangsa": 2
+  },
+  "chunks_by_source": {
+    "wikipedia": 32,
+    "rss": 29
+  },
+  "rejection_reasons": {
+    "too_short": 7
+  }
+}

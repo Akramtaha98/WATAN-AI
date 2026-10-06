@@ -1,0 +1,14 @@
+Contoh yang jadual pecahannya tidak selari dengan urutan rumus (semak dengan penyedia dokumen):
+
+[RSAFK3] Tiga doktor pakar telah menjalankan pembedahan terhadap mangsa kemalangan itu.
+    -> 'menjalankan': jadual='KTT' vs rumus=kkt
+[RSAFK4] Beberapa orang guru cemerlang yang berpengalaman telah mencadangkan bahawa modul pembelajaran digital perlu diperkasakan di kawasan pedalaman.
+    -> jadual ada 8 baris tetapi urutan rumus ada 9 item
+[RSAFK6] Tiga orang atlet negara itu bermandikan peluh
+    -> jadual ada 6 baris tetapi urutan rumus ada 7 item
+[RSAFK10] Dia ialah seorang guru.
+    -> 'Dia': jadual='K.Bilangan' vs rumus=kn; 'ialah': jadual='P.Bilangan' vs rumus=kpemeri; 'seorang': jadual='KN' vs rumus=kktt
+[RSAFA9] Dua orang pegawai penyiasat itu adalah yakin benar bahawa bukti tersebut mencukupi.
+    -> jadual ada 8 baris tetapi urutan rumus ada 9 item
+[RSAFSN1] Beberapa buah bas ekspres yang terlibat itu dari arah selatan.
+    -> jadual ada 7 baris tetapi urutan rumus ada 8 item

@@ -58,3 +58,13 @@ nohup.out
 datasets/scraped/cot_cache.jsonl
 *.bak
 *.bak
+
+data/
+*.log
+.env
+*.key
+.tavily_key
+.admin_token
+__pycache__/
+*.bak*
+*.v2bak

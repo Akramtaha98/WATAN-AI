@@ -1,0 +1,30 @@
+{
+  "out": "data.jsonl",
+  "report": "pipeline_report.json",
+  "rejected": "rejected.jsonl",
+  "user_agent": "WarisanResearchBot/0.1 (UKM WaRiSAN Melayu research; contact: YOUR_EMAIL@ukm.edu.my)",
+  "wiki_categories": ["Bahasa Melayu", "Linguistik", "Sastera Melayu", "Sejarah Malaysia"],
+  "wiki_limit": 400,
+  "wiki_depth": 1,
+  "feeds": [
+    {"name": "utusan", "url": "https://www.utusan.com.my/feed/", "category": ""},
+    {"name": "kosmo",  "url": "https://www.kosmo.com.my/feed/",  "category": ""}
+  ],
+  "sites": [
+    {
+      "name": "example-portal",
+      "index_url": "https://example.my/berita",
+      "link_selector": "a.article-link",
+      "max_links": 30,
+      "title_selector": "h1",
+      "body_selector": "div.article-body",
+      "date_selector": "time",
+      "remove_selectors": [".related", ".share-bar", "figure"],
+      "category": "pendidikan"
+    }
+  ],
+  "tokenizer": "BAAI/bge-m3",
+  "chunk_min": 300, "chunk_max": 400, "chunk_overlap": 50,
+  "min_quality": 0.55,
+  "lexicon": "my_informal_to_baku.json"
+}
