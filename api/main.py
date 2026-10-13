@@ -86,9 +86,12 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Optional
 
+import collections
+import hmac
 import httpx
 import numpy as np
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, model_validator
 
@@ -100,6 +103,9 @@ NOT_FOUND = "Berdasarkan rujukan DBP yang sedia ada, tiada maklumat khusus menge
 # ════════════════════════════════════════════════════════════════════════════
 # 1. Settings
 # ════════════════════════════════════════════════════════════════════════════
+PROMPT_VERSION = "2026-10-07.r4"     # bump whenever a prompt, router rule or post-processing step changes answers
+
+
 @dataclass(frozen=True)
 class Settings:
     """Every field can be overridden by an env var with the UPPER_CASE field name."""
@@ -167,8 +173,14 @@ class Settings:
     retention_max_chunks: int = 0       # hard cap on collection size (0 = off); oldest non-permanent go first
     retention_permanent_types: str = "wikipedia,dbp_rules"   # metadata.source_type values that are never pruned
     # --- misc -------------------------------------------------------------
-    cors_origins: str = "*"
+    cors_origins: str = "https://warisanproject.vercel.app"   # comma-separated; the Vercel gateway calls server-to-server so CORS rarely matters
+    gateway_token: str = ""             # shared secret the Vercel gateway sends in X-Gateway-Token ("" = auth OFF, logged as a warning)
+    require_gateway_token: bool = False # True -> refuse /api/chat entirely if gateway_token is not configured
+    vllm_api_key: str = ""              # must match the key vLLM was started with
+    rate_limit_per_min: int = 30        # per client (X-Client-IP from the gateway, else socket address); 0 = off
     admin_token: str = ""               # required for POST /api/cache/clear ("" = endpoint disabled)
+    dataset_version: str = ""           # bump when the DBP / knowledge data changes -> old cached answers stop being served
+    cache_version: str = ""             # manual bump to invalidate every cached answer after a correction
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -330,9 +342,26 @@ def is_short_comparison(query: str) -> bool:
     return not (a[:1].isupper() and b[:1].isupper()) and not (a.isdigit() or b.isdigit())
 
 
+# General Entity Bypass: institutions, politics, economy, sport.  A query naming one of these is a
+# general / current-affairs question even when it also contains formal Malay words such as
+# "memartabatkan Bahasa Melayu", because the DBP store holds grammar rules, not institutional or policy data.
+_GENERAL_ENTITIES = [
+    "ukm", "universiti", "perdana menteri", "menteri", "kementerian", "kerajaan", "ekonomi", "parlimen",
+    "piala asean", "presiden", "dasar", "bajet", "pilihan raya", "yang di-pertuan agong", "sultan",
+    "malaysia madani", "kabinet", "negeri", "gabenor", "pembangunan", "sukan", "bola sepak", "harga",
+]
+_GENERAL_ENTITY_RE = _phrase_re(_GENERAL_ENTITIES)
+# Unmistakable grammar terms that keep a query in the DBP flow even when an entity word is present
+# ("ayat dasar" contains "dasar"; "ejaan nama universiti" is still a spelling question).
+_PURE_GRAMMAR = [t for t in _STRONG if t not in ("dbp", "dewan bahasa", "kamus dewan", "bahasa baku")]
+_PURE_GRAMMAR_RE = _phrase_re(_PURE_GRAMMAR)
+
+
 def route_intent(query: str) -> Intent:
     if is_short_comparison(query):
         return Intent.DBP_GRAMMAR_FLOW
+    if _GENERAL_ENTITY_RE.search(query) and not _PURE_GRAMMAR_RE.search(query):
+        return Intent.GENERAL_KNOW_FLOW                       # high-priority general entity bypass
     score = 2 * len(set(m.lower() for m in _STRONG_RE.findall(query)))
     score += len(set(m.lower() for m in _WEAK_RE.findall(query)))
     if _BRAND_RE.search(query):
@@ -354,6 +383,7 @@ class CacheEntry:
     contexts: list[dict]
     created: float
     slot: int = -1
+    version: str = ""
 
 
 class SemanticCache:
@@ -367,6 +397,7 @@ class SemanticCache:
         self._n = 0
         self._ptr = 0
         self.stats = Counter()
+        self.version = ""            # model + prompt + dataset version; entries from another version are never served
 
     @staticmethod
     def _iid(intent: str) -> int:
@@ -381,7 +412,7 @@ class SemanticCache:
     # -- lookups ---------------------------------------------------------
     def get_exact(self, intent: str, norm: str) -> Optional[CacheEntry]:
         e = self._exact.get((intent, norm))
-        if e and self._fresh(e):
+        if e and self._fresh(e) and e.version == self.version:
             self.stats["exact_hits"] += 1
             return e
         return None
@@ -399,7 +430,7 @@ class SemanticCache:
         best = float(sims[i])
         entry = self._entries[i]
         # Digit guard: "Rumus 1" vs "Rumus 2" embed almost identically but must not share answers.
-        if entry and best >= self.threshold and _DIGITS_RE.findall(entry.query) == _DIGITS_RE.findall(query):
+        if entry and entry.version == self.version and best >= self.threshold and _DIGITS_RE.findall(entry.query) == _DIGITS_RE.findall(query):
             self.stats["semantic_hits"] += 1
             return entry, best
         self.stats["misses"] += 1
@@ -407,7 +438,7 @@ class SemanticCache:
 
     # -- insert ----------------------------------------------------------
     def add(self, intent: str, norm: str, query: str, q_emb: np.ndarray, *, answer: str,
-            model_used: str, retrieval_source: str, contexts: list[dict]) -> None:
+            model_used: str, retrieval_source: str, contexts: list[dict], version: Optional[str] = None) -> None:
         if self._emb is None:
             self._emb = np.zeros((self.capacity, q_emb.shape[0]), dtype=np.float32)
         key = (intent, norm)
@@ -419,13 +450,27 @@ class SemanticCache:
                 del self._exact[victim.key]
             self._ptr = (self._ptr + 1) % self.capacity
             self._n = min(self._n + 1, self.capacity)
-        e = CacheEntry(key, query, answer, intent, model_used, retrieval_source, contexts, time.time(), slot)
+        e = CacheEntry(key, query, answer, intent, model_used, retrieval_source, contexts, time.time(), slot,
+                       self.version if version is None else version)
         self._emb[slot] = q_emb
         self._intent[slot] = self._iid(intent)
         self._ts[slot] = e.created
         self._entries[slot] = e
         self._exact[key] = e
         self.stats["inserts"] += 1
+
+    def invalidate(self, pattern: str, dry_run: bool = True) -> list[str]:
+        """Drop cached answers whose question or answer matches `pattern` (regex, case-insensitive).
+        Used to remove a known-wrong answer without wiping the whole cache."""
+        rx = re.compile(pattern, re.I)
+        hit = [e for e in self._entries[: self._n] if e and (rx.search(e.query) or rx.search(e.answer))]
+        if not dry_run:
+            for e in hit:
+                if self._exact.get(e.key) is e:
+                    del self._exact[e.key]
+                self._entries[e.slot] = None
+                self._ts[e.slot] = 0
+        return [e.query for e in hit]
 
     def clear(self) -> None:
         self._exact.clear()
@@ -453,11 +498,11 @@ class SemanticCache:
             z = np.load(p, allow_pickle=False)
             emb, meta = z["emb"], json.loads(str(z["meta"][0]))
             for vec, m in zip(emb[: self.capacity], meta):
-                if time.time() - m["created"] > self.ttl:
-                    continue
+                if time.time() - m["created"] > self.ttl or m.get("version", "") != self.version:
+                    continue                                     # expired, or written by another model/data version
                 self.add(m["intent"], m["key"][1], m["query"], vec.astype(np.float32), answer=m["answer"],
                          model_used=m["model_used"], retrieval_source=m["retrieval_source"],
-                         contexts=m["contexts"])
+                         contexts=m["contexts"], version=m.get("version", ""))
             self.stats.clear()
             log.info("semantic cache loaded: %d entries from %s", self._n, p)
         except Exception as e:                                   # a corrupt cache must never block startup
@@ -1226,6 +1271,7 @@ class VLLMClient:
         self.s = s
         self.http = httpx.AsyncClient(
             base_url=s.vllm_base_url,
+            headers={"Authorization": f"Bearer {s.vllm_api_key}"} if s.vllm_api_key else {},
             timeout=httpx.Timeout(s.llm_timeout_s, connect=5.0),
             limits=httpx.Limits(max_connections=s.llm_max_concurrency * 2,
                                 max_keepalive_connections=s.llm_max_concurrency),
@@ -1406,6 +1452,42 @@ def clean_answer(text: str) -> str:
     return text or NOT_FOUND
 
 
+# ---- conversation follow-ups -------------------------------------------------------------------------------
+_FOLLOWUP_RE = re.compile(
+    r"\b(itu|tersebut|tadi|ia|mereka|nya|begitu|demikian|sama|lagi|pula|seterusnya|yang\s+(?:pertama|kedua|ketiga|terakhir))\b"
+    r"|^(dan|atau|tetapi|bagaimana\s+(?:dengan|pula)|kenapa|mengapa|contoh|beri|boleh|cuba|ulang|terangkan\s+lagi|maksudnya|contohnya)\b", re.I)
+_STANDALONE_DEF_RE = re.compile(r"^(apa|apakah|siapa|siapakah)\s+(itu|ialah|maksud)\s+\w+", re.I)
+MAX_HISTORY_TURNS = 6
+MAX_HISTORY_CHARS = 700
+
+
+def sanitize_history(history) -> list[dict]:
+    out = []
+    for h in (history or [])[-MAX_HISTORY_TURNS:]:
+        if not isinstance(h, dict):
+            continue
+        role = "assistant" if h.get("role") in ("assistant", "bot", "ai") else "user" if h.get("role") == "user" else None
+        text = " ".join(str(h.get("content", "")).split())[:MAX_HISTORY_CHARS]
+        if role and text:
+            out.append({"role": role, "content": text})
+    return out
+
+
+def is_followup(q: str, history: list[dict]) -> bool:
+    """A question that cannot be understood without the previous turns (short / pronoun / continuation)."""
+    if not history or _STANDALONE_DEF_RE.search(q.strip()):
+        return False
+    words = q.split()
+    return len(words) <= 4 or bool(_FOLLOWUP_RE.search(q.strip())) and len(words) <= 12
+
+
+FOLLOWUP_REWRITE_SYSTEM = (
+    "Tugas anda: tulis semula SOALAN SUSULAN menjadi satu soalan lengkap yang boleh difahami tanpa sejarah perbualan. "
+    "Gunakan sejarah hanya untuk menyelesaikan rujukan seperti 'itu', 'ia', 'tadi'. Jangan jawab soalan, jangan tambah fakta baharu. "
+    "Pulangkan satu soalan sahaja dalam Bahasa Melayu."
+)
+
+
 # ════════════════════════════════════════════════════════════════════════════
 # 9. Orchestrator
 # ════════════════════════════════════════════════════════════════════════════
@@ -1413,6 +1495,8 @@ class ChatRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=2000)
     use_cache: bool = True
     prompt_mode: Optional[str] = None            # A/B testing only: full | compact | minimal (result is never cached)
+    conversation_id: Optional[str] = Field(None, max_length=64, pattern=r"^[A-Za-z0-9_\-]*$")   # echoed back
+    history: list[dict] = Field(default_factory=list)   # [{role: user|assistant, content}] - used ONLY to resolve follow-ups
 
     @model_validator(mode="before")
     @classmethod
@@ -1435,6 +1519,28 @@ class ChatResponse(BaseModel):
     insufficient_context: bool = False           # local store too weak -> live web search was attempted
     max_dense_score: Optional[float] = None      # best cosine similarity in the general collection
     contexts: list[dict] = []
+    # ---- response contract v1 (derived below; the fields above are kept for older clients) ----
+    api_version: str = "1"
+    conversation_id: Optional[str] = None
+    model: str = ""                              # = model_used
+    retrieval_method: str = ""                   # = retrieval_source
+    cached: bool = False                         # True when served from exact/semantic cache
+    top_score: Optional[float] = None            # = max_dense_score
+    sources: list[dict] = []                     # [{index,title,url,excerpt,kind,score}]
+    resolved_question: str = ""                  # standalone form of a follow-up (empty if the question was already standalone)
+
+    @model_validator(mode="after")
+    def _contract(self):
+        self.model = self.model or self.model_used
+        self.retrieval_method = self.retrieval_method or self.retrieval_source
+        self.cached = self.source in ("exact_cache", "semantic_cache")
+        if self.top_score is None:
+            self.top_score = self.max_dense_score
+        if not self.sources:
+            self.sources = [{"index": i + 1, "title": c.get("title", ""), "url": c.get("url", ""),
+                             "excerpt": c.get("snippet", ""), "kind": c.get("kind", ""), "score": c.get("score")}
+                            for i, c in enumerate(self.contexts)]
+        return self
 
 
 class PinRequest(BaseModel):
@@ -1696,6 +1802,24 @@ class RagService:
         return Generated(answer, used, "live_web_search", [h.public() for h in hits],
                          cacheable=ok and not volatile, insufficient=True, max_score=max_score)
 
+    async def _general_fallback(self, q: str, q_emb: np.ndarray) -> Optional[Generated]:
+        """A query that failed the DBP gate (and had no usable web evidence) gets one more chance against the
+        general knowledge store.  The answer is still produced with GENERAL_SYSTEM, i.e. DBP Baku style rules."""
+        s = self.s
+        hits, src, max_dense = await self._retrieve_general(q, q_emb)
+        if not hits or max_dense < s.general_min_score or year_unsupported(q, hits):
+            return None
+        msgs = build_messages(GENERAL_SYSTEM, q, hits, s.max_ctx_chars)
+        answer, used = await self.llm.chat([s.general_model], msgs, False)
+        answer = clean_answer(answer)
+        if answer == NOT_FOUND:
+            return None
+        raw = answer
+        answer = set_citation(strip_unverified_pages(await self._polish(answer), hits), self._cite_hits(q, hits))
+        self._trace(q, raw, answer)
+        return Generated(answer, used, "dbp_miss->" + src, [h.public() for h in hits],
+                         cacheable=True, insufficient=True, max_score=max_dense)
+
     # -- one flow -------------------------------------------------------
     async def _generate(self, intent: Intent, q: str, q_emb: np.ndarray, mode: Optional[str] = None) -> Generated:
         s = self.s
@@ -1709,6 +1833,9 @@ class RagService:
                 g = await self._web_fallback(q, dbp_flow=True, max_score=max_dense)
                 if g:
                     return g
+                gk = await self._general_fallback(q, q_emb)      # DBP miss + no web result: try the general store
+                if gk:
+                    return gk
                 if s.dbp_require_context:
                     return Generated(NOT_FOUND, "none", "none", [h.public() for h in hits], cacheable=False,
                                      insufficient=True, max_score=max_dense)
@@ -1735,10 +1862,36 @@ class RagService:
                          cacheable=answer != NOT_FOUND and not unsupported,
                          insufficient=insufficient, max_score=max_dense)
 
+    async def _resolve_followup(self, q: str, history: list[dict]) -> Optional[str]:
+        """Standalone form of a follow-up, or None if it cannot be resolved reliably."""
+        convo = "\n".join(f"{'Pengguna' if h['role']=='user' else 'Pembantu'}: {h['content']}" for h in history[-4:])
+        msgs = [{"role": "system", "content": FOLLOWUP_REWRITE_SYSTEM},
+                {"role": "user", "content": f"SEJARAH:\n{convo}\n\nSOALAN SUSULAN: {q}\n\nSOALAN LENGKAP:"}]
+        try:
+            out, _ = await self.llm.chat([self.s.general_model], msgs, False)
+        except Exception as e:
+            log.warning("follow-up rewrite failed: %s", e)
+            return None
+        out = re.sub(r"<think>.*?</think>", "", out or "", flags=re.S).strip().split("\n")[0].strip(" \"'")
+        out = re.sub(r"^(soalan lengkap|soalan)\s*:\s*", "", out, flags=re.I)
+        if not (3 <= len(out) <= 300) or out == NOT_FOUND:
+            return None
+        return out
+
     # -- public entry ---------------------------------------------------
     async def chat(self, req: ChatRequest) -> ChatResponse:
         t0 = time.perf_counter()
         q = " ".join(req.question.split())
+        original_q, resolved_q = q, ""
+        history = sanitize_history(req.history)
+        if is_followup(q, history):
+            r = await self._resolve_followup(q, history)
+            if r is None:                      # never guess, never hit the cache with an ambiguous fragment
+                return ChatResponse(answer="Maaf, saya kurang pasti soalan susulan anda merujuk kepada apa. "
+                                           "Sila nyatakan soalan penuh.", intent="clarify", model_used="none",
+                                    retrieval_source="none", response_time_ms=round((time.perf_counter() - t0) * 1000, 1),
+                                    conversation_id=req.conversation_id, insufficient_context=True)
+            q = resolved_q = r
         norm = normalize(q)
         intent = route_intent(q)
         ms = lambda: round((time.perf_counter() - t0) * 1000, 1)
@@ -1746,6 +1899,7 @@ class RagService:
         def from_entry(e: CacheEntry, source: str, sim: Optional[float]) -> ChatResponse:
             return ChatResponse(answer=e.answer, intent=e.intent, model_used=e.model_used,
                                 retrieval_source=e.retrieval_source, response_time_ms=ms(),
+                                conversation_id=req.conversation_id, resolved_question=resolved_q,
                                 source=source, cache_similarity=sim, contexts=e.contexts)
 
         # L0: exact (no embedding needed)
@@ -1785,6 +1939,7 @@ class RagService:
 
         return ChatResponse(answer=g.answer, intent=intent.value, model_used=g.model_used,
                             retrieval_source=g.retrieval_source, response_time_ms=ms(),
+                            conversation_id=req.conversation_id, resolved_question=resolved_q,
                             source="generated", insufficient_context=g.insufficient,
                             max_dense_score=None if g.max_score is None else round(g.max_score, 4),
                             contexts=g.contexts)
@@ -1807,6 +1962,8 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
             await asyncio.to_thread(emb.load)
         client = llm or VLLMClient(s)
         cache = SemanticCache(s.cache_capacity, s.cache_threshold, s.cache_ttl_s)
+        cache.version = "|".join([PROMPT_VERSION, s.dbp_model, s.general_model, s.dbp_collection,
+                                  s.general_collection, s.dataset_version, s.cache_version])
         cache.load(s.cache_path)
         d = dbp_dense if dbp_dense is not None else await asyncio.to_thread(
             ChromaRetriever, s.chroma_persist_dir, s.dbp_collection)
@@ -1853,8 +2010,39 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
             await client.aclose()
 
     app = FastAPI(title="WARISAN Malay RAG API", version="3.0", lifespan=lifespan)
-    app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in s.cors_origins.split(",")],
-                       allow_methods=["*"], allow_headers=["*"])
+    app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in s.cors_origins.split(",") if o.strip()],
+                       allow_methods=["GET", "POST", "OPTIONS"], allow_headers=["Content-Type", "X-Gateway-Token", "X-Client-IP", "X-Admin-Token"])
+
+    # ---- access control: shared-secret gateway auth + per-client rate limit on /api/chat ----------------------
+    _hits: dict[str, collections.deque] = {}
+    if not s.gateway_token:
+        log.warning("GATEWAY_TOKEN is not set: /api/chat is open to anyone who can reach this port")
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        if request.method == "OPTIONS" or request.url.path != "/api/chat":
+            return await call_next(request)
+        trusted = False
+        if s.gateway_token:
+            sent = request.headers.get("x-gateway-token", "")
+            if not hmac.compare_digest(sent.encode(), s.gateway_token.encode()):
+                return JSONResponse({"detail": "unauthorized"}, status_code=401)
+            trusted = True
+        elif s.require_gateway_token:
+            return JSONResponse({"detail": "server misconfigured"}, status_code=503)
+        if s.rate_limit_per_min > 0:
+            client = (request.headers.get("x-client-ip", "")[:64] if trusted else "") or (request.client.host if request.client else "?")
+            now = time.monotonic()
+            dq = _hits.setdefault(client, collections.deque())
+            while dq and now - dq[0] > 60:
+                dq.popleft()
+            if len(dq) >= s.rate_limit_per_min:
+                return JSONResponse({"detail": "rate limit exceeded"}, status_code=429, headers={"Retry-After": "30"})
+            dq.append(now)
+            if len(_hits) > 5000:
+                for k in [k for k, v in _hits.items() if not v or now - v[-1] > 60]:
+                    _hits.pop(k, None)
+        return await call_next(request)
 
     @app.post("/api/chat", response_model=ChatResponse)
     async def chat(req: ChatRequest):
@@ -1888,6 +2076,12 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
         if not s.admin_token or token != s.admin_token:
             raise HTTPException(status_code=403, detail="forbidden")
         return app.state.svc
+
+    @app.post("/api/cache/invalidate")
+    async def invalidate_cache(pattern: str, dry_run: bool = True, x_admin_token: str = Header(default="")):
+        """Remove cached answers whose question/answer matches a regex (dry run by default)."""
+        gone = _admin(x_admin_token).cache.invalidate(pattern, dry_run=dry_run)
+        return {"matched": len(gone), "dry_run": dry_run, "questions": gone[:50]}
 
     @app.post("/api/cache/clear")
     async def clear_cache(x_admin_token: str = Header(default="")):
