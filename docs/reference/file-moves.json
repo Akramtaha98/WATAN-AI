@@ -1,0 +1,22 @@
+{
+  "ask.py": "scripts/inference/ask.py",
+  "build_dbp_dataset.py": "scripts/datasets/build_dbp_dataset.py",
+  "scrape_dbp.py": "scripts/datasets/scrape_dbp.py",
+  "generate_filtered_dataset.py": "scripts/datasets/generate_filtered_dataset.py",
+  "generate_parallel.py": "scripts/datasets/generate_parallel.py",
+  "train_qwen3_unsloth.py": "scripts/training/train_qwen3_unsloth.py",
+  "merge_v2.py": "scripts/training/merge_v2.py",
+  "eval_test.py": "scripts/evaluation/eval_test.py",
+  "test_chat.py": "scripts/evaluation/test_chat.py",
+  "patch_phase5.py": "scripts/maintenance/patch_phase5.py",
+  "test.ipynb": "notebooks/test.ipynb",
+  "qwen_dbp_v3": "models/qwen_dbp_v3",
+  "GATES.md": "docs/archive/evaluation-gates.md",
+  "README_DEPLOY.md": "docs/deployment/amd-vulkan.md",
+  ".env.bak-nvidia": "docs/legacy/deployment/env.nvidia.snapshot",
+  ".env.example.bak-nvidia": "docs/legacy/deployment/env.nvidia.example",
+  "README_DEPLOY.md.bak-nvidia": "docs/legacy/deployment/nvidia-deployment.md",
+  "docker-compose.yml.bak-nvidia": "docs/legacy/deployment/docker-compose.nvidia.yml",
+  "server-check.sh.bak-nvidia": "docs/legacy/deployment/server-check.nvidia.sh",
+  "warisan_pipeline/crawler.out": "docs/legacy/artifacts/crawler.out"
+}

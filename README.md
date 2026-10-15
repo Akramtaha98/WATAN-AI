@@ -1,0 +1,142 @@
+<div align="center">
+
+![WANTAN AI — WaRiSAN Melayu](docs/assets/warisan-banner.svg)
+
+**Malay language assistance, grounded in reference material.**
+
+A research platform for DBP-first retrieval, Qwen3 adaptation, and conversational language support.
+
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
+![React](https://img.shields.io/badge/React-18-149ECA?logo=react&logoColor=white)
+![Node](https://img.shields.io/badge/Node.js-22-417E38?logo=nodedotjs&logoColor=white)
+![Status](https://img.shields.io/badge/Status-research_%26_integration-D8AF62)
+
+[Get started](#get-started) · [Architecture](docs/architecture.md) · [Deployment](docs/deployment/README.md) · [Contribute](CONTRIBUTING.md)
+
+</div>
+
+---
+
+## What is WANTAN AI?
+
+WANTAN AI brings Malay language references, retrieval, and language models into one research workspace for the WaRiSAN Melayu project. Its conversational assistant lets users ask about spelling, grammar, and usage, while the system retrieves material to support an explanation.
+
+The repository includes a React interface, Vercel JavaScript functions, an H200-oriented FastAPI RAG engine, data collection tools, and Qwen3 LoRA training experiments. These are **distinct execution paths**, not a single interchangeable backend.
+
+> **Project status:** research and integration. A working interface or passing unit test does not establish production readiness, linguistic accuracy, or DBP endorsement. Verify the active model, evidence, security, and recovery behavior before release.
+
+## Inside the project
+
+| Area | What it does | Entry point |
+|---|---|---|
+| Chat interface | Malay conversations, browser history, source previews, feedback, themes, and an English translation action | [frontend/](frontend/) |
+| Website functions | Same-origin chat, health, translation, and feedback endpoints; provider configuration and a synthetic QA fallback | [api/](api/) |
+| DBP-first engine | Intent routing, dense/rule/KG retrieval, caching, model generation, and web fallback | [api/main.py](api/main.py) |
+| Knowledge pipeline | Crawl, clean, chunk, deduplicate, and prepare reference material | [warisan_pipeline/](warisan_pipeline/) |
+| Dataset tools | Scraping and synthetic training-data preparation | [scripts/datasets/](scripts/datasets/) |
+| Model research | Qwen3 adaptation, adapter merging, and evaluation utilities | [scripts/](scripts/README.md), [models/](models/README.md) |
+
+English translation, generated explanations, and user feedback require validation. Browser feedback is not automatic model retraining. Jawi conversion is not guaranteed by this repository.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U[User] --> UI[React interface]
+    UI --> API[Configured API path]
+    API --> JS[Vercel functions]
+    API --> RAG[H200 DBP-first FastAPI]
+    JS --> QA[Synthetic QA retrieval]
+    JS --> Provider[Configured Qwen provider]
+    RAG --> Evidence[Rules + knowledge graph + ChromaDB]
+    RAG --> VLLM[vLLM / OpenAI-compatible model server]
+    RAG --> Web[Web fallback]
+    Crawl[Knowledge pipeline] --> Evidence
+```
+
+The diagram shows available paths, not a promise that the Vercel functions currently proxy to H200. Confirm the deployment configuration; see [architecture and boundaries](docs/architecture.md).
+
+## Get started
+
+### 1. Clone and inspect
+
+```bash
+git clone https://github.com/Akramtaha98/WANTAN-AI.git
+cd WANTAN-AI
+```
+
+This is a private repository; your GitHub account needs access. Review the [deployment options](docs/deployment/README.md) before choosing a backend.
+
+### 2. Run the frontend locally
+
+Use Node.js 22 for the commands below:
+
+```bash
+npm --prefix frontend ci
+npm --prefix frontend run dev
+```
+
+Open `http://localhost:5173`. Vite forwards `/api` requests to `http://localhost:8501`; chat therefore needs a running backend at that address. The frontend development server does not start FastAPI or vLLM.
+
+### 3. Check the repository
+
+```bash
+npm run verify:repository
+npm run test:api
+npm --prefix frontend test
+npm --prefix frontend run build
+python3 -m unittest discover -s tests
+```
+
+The Python deployment test currently exposes a pre-existing missing root `requirements.txt`. See the [verification notes](docs/testing.md) for the exact scope and limitation. GPU training and live model tests are separate from these local checks.
+
+### 4. Choose an execution path
+
+| Path | Use it for | Read first |
+|---|---|---|
+| Vercel | Website and JavaScript API deployment using the root `vercel.json` | [Vercel setup](docs/deployment/vercel.md) |
+| H200 + vLLM | DBP-first engine and model research in a prepared GPU environment | [H200 setup](docs/deployment/h200.md) |
+| AMD + Vulkan | Earlier React/FastAPI container with **Qwen3 8B (Q5_K_M GGUF)** | [Historical AMD guide](docs/deployment/amd-vulkan.md) |
+
+The existing Dockerfile copies `app/`, not the newer root `api/main.py`. Its dependency file is also missing from this checkout. Treat it as the older deployment path, not a ready-made H200 container.
+
+## Repository map
+
+```text
+WANTAN-AI/
+├── api/                  # Vercel functions + H200 api/main.py
+├── frontend/             # React/Vite application and UI tests
+├── app/                  # Older container backend; preserved for compatibility
+├── warisan_pipeline/     # Crawl, clean, chunk, rules and knowledge graph tools
+├── scripts/
+│   ├── datasets/         # DBP scraping and dataset generation
+│   ├── training/         # Unsloth training and adapter merging
+│   ├── evaluation/       # Local model evaluation utilities
+│   ├── inference/        # Direct model-server query utility
+│   └── maintenance/      # Explicit, potentially mutating maintenance tools
+├── datasets/             # Source, scraped, generated, and training data
+├── models/               # Versioned adapter metadata; weights stored separately
+├── notebooks/            # Exploratory notebooks
+├── tests/                # Python API/retrieval/deployment tests
+├── docs/                 # Architecture, setup, migration and archived guides
+└── .github/              # Contribution templates and repository checks
+```
+
+Docker, Compose, Vercel configuration and deployment shell entry points remain at the root. [Migration notes](docs/repository-layout.md) list the moved files and updated commands.
+
+## Data and model artifacts
+
+- Review [dataset provenance and splits](datasets/README.md) before training. Synthetic data and historical outputs are not independent validation sets.
+- Chroma databases, caches, runtime logs, and model weights are not supplied as a complete working deployment. Provision them separately.
+- The versioned [v3 adapter directory](models/qwen_dbp_v3/adapter/) contains configuration/tokenizer metadata. It does not include the adapter weight file needed for inference.
+- Respect source permissions and record the license/provenance of datasets and model artifacts. This repository does not grant blanket redistribution rights.
+
+## Before release
+
+Validate answer correctness and citations with human-reviewed examples. Confirm conversation handling, authentication, rate limits, cache freshness, crawler retries, monitoring, backups, and recovery on the actual deployment. The [release checklist](docs/production-readiness.md) records these as acceptance work, not completed claims.
+
+## Contributing and security
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for development and pull-request guidance. Report vulnerabilities privately using [SECURITY.md](SECURITY.md); never paste credentials into issues, notebooks, or logs.
+
+No repository-wide software license has been declared. Confirm permissions with the maintainers before redistributing code or data. Dependency, model, and source-data terms apply separately.

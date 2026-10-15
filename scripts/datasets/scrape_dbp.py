@@ -6,9 +6,9 @@ Install : pip install httpx beautifulsoup4 lxml
           (optional JS rendering: pip install playwright && playwright install chromium)
 
 Step 1  Inspect the portal (saves probe.html, lists forms / pagination / detected Q&A):
-          python scrape_dbp.py probe
+          python scripts/datasets/scrape_dbp.py probe
 Step 2  Scrape:
-          python scrape_dbp.py scrape --max-pages 500
+          python scripts/datasets/scrape_dbp.py scrape --max-pages 500
         Page number in URL?   --page-param page      (-> ?page=1,2,3 ...)
         Entries on sub-pages? --detail-pattern "/Khidmat.*/\\d+"
         Site needs JS?        --render
