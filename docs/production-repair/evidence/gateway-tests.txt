@@ -1,0 +1,134 @@
+
+> warisan-vercel-demo@3.0.0 test:api
+> node --test api/tests/*.test.js
+
+TAP version 13
+# Subtest: Qwen3 answers from retrieved context and judges answer quality
+ok 1 - Qwen3 answers from retrieved context and judges answer quality
+  ---
+  duration_ms: 9.902709
+  type: 'test'
+  ...
+# Subtest: hard multi-rule questions use Qwen3 thinking mode and six references
+ok 2 - hard multi-rule questions use Qwen3 thinking mode and six references
+  ---
+  duration_ms: 5.018209
+  type: 'test'
+  ...
+# Subtest: the user can force deep reasoning for a simple question
+ok 3 - the user can force deep reasoning for a simple question
+  ---
+  duration_ms: 1.944542
+  type: 'test'
+  ...
+# Subtest: Qwen receives relevant likes and corrections as non-authoritative guidance
+ok 4 - Qwen receives relevant likes and corrections as non-authoritative guidance
+  ---
+  duration_ms: 1.27825
+  type: 'test'
+  ...
+# Subtest: an exact saved correction remains useful during a Qwen outage
+ok 5 - an exact saved correction remains useful during a Qwen outage
+  ---
+  duration_ms: 1.883708
+  type: 'test'
+  ...
+# Subtest: judge values are clamped and missing credentials use the local dataset
+ok 6 - judge values are clamped and missing credentials use the local dataset
+  ---
+  duration_ms: 2.174458
+  type: 'test'
+  ...
+# Subtest: OpenRouter uses the free Qwen3 model when its key is configured
+ok 7 - OpenRouter uses the free Qwen3 model when its key is configured
+  ---
+  duration_ms: 1.175917
+  type: 'test'
+  ...
+# Subtest: empty thinking responses are retried before returning the final answer
+ok 8 - empty thinking responses are retried before returning the final answer
+  ---
+  duration_ms: 503.43
+  type: 'test'
+  ...
+# Subtest: temporary provider limits are retried before succeeding
+ok 9 - temporary provider limits are retried before succeeding
+  ---
+  duration_ms: 2256.625541
+  type: 'test'
+  ...
+# Subtest: permanent provider limits fall back to a grounded dataset answer
+ok 10 - permanent provider limits fall back to a grounded dataset answer
+  ---
+  duration_ms: 2254.755417
+  type: 'test'
+  ...
+# Subtest: greetings work locally without Qwen credentials or irrelevant sources
+ok 11 - greetings work locally without Qwen credentials or irrelevant sources
+  ---
+  duration_ms: 0.894
+  type: 'test'
+  ...
+# Subtest: Qwen translates a Malay answer into English without exposing reasoning
+ok 12 - Qwen translates a Malay answer into English without exposing reasoning
+  ---
+  duration_ms: 0.188666
+  type: 'test'
+  ...
+# Subtest: translation reports unavailable rather than returning word substitutions
+ok 13 - translation reports unavailable rather than returning word substitutions
+  ---
+  duration_ms: 0.242708
+  type: 'test'
+  ...
+# Subtest: backend transport preserves safe rate-limit errors and authenticates server-side
+ok 14 - backend transport preserves safe rate-limit errors and authenticates server-side
+  ---
+  duration_ms: 1.204458
+  type: 'test'
+  ...
+# Subtest: gateway exposes real model, sources, cache and deep-mode identity
+ok 15 - gateway exposes real model, sources, cache and deep-mode identity
+  ---
+  duration_ms: 0.142209
+  type: 'test'
+  ...
+# Subtest: fixture contains 100 unique and complete Malay QA evaluation records
+ok 16 - fixture contains 100 unique and complete Malay QA evaluation records
+  ---
+  duration_ms: 0.737583
+  type: 'test'
+  ...
+# Subtest: retrieval selects relevant Malay QA records
+ok 17 - retrieval selects relevant Malay QA records
+  ---
+  duration_ms: 12.221125
+  type: 'test'
+  ...
+# Subtest: short follow-up uses bounded conversation history
+ok 18 - short follow-up uses bounded conversation history
+  ---
+  duration_ms: 1.427709
+  type: 'test'
+  ...
+# Subtest: Vercel builds the Vite frontend and bounds the AI functions
+ok 19 - Vercel builds the Vite frontend and bounds the AI functions
+  ---
+  duration_ms: 2.677125
+  type: 'test'
+  ...
+# Subtest: deployment excludes local databases, secrets, models, and development caches
+ok 20 - deployment excludes local databases, secrets, models, and development caches
+  ---
+  duration_ms: 1.053
+  type: 'test'
+  ...
+1..20
+# tests 20
+# suites 0
+# pass 20
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5121.369708

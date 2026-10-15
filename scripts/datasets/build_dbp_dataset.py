@@ -14,11 +14,11 @@ Install : pip install httpx beautifulsoup4 lxml tqdm numpy scikit-learn
 Teacher : any OpenAI-compatible server (e.g. your vLLM on :8091 serving qwen2.5-32b-instruct)
 
 Examples
-  python build_dbp_dataset.py crawl --max-pages 2000
-  python build_dbp_dataset.py clean
-  python build_dbp_dataset.py cot --base-url http://localhost:8091/v1 --model qwen2.5-32b-instruct
-  python build_dbp_dataset.py build --target 5000
-  python build_dbp_dataset.py all --base-url http://localhost:8091/v1 --model qwen2.5-32b-instruct
+  python scripts/datasets/build_dbp_dataset.py crawl --max-pages 2000
+  python scripts/datasets/build_dbp_dataset.py clean
+  python scripts/datasets/build_dbp_dataset.py cot --base-url http://localhost:8091/v1 --model qwen2.5-32b-instruct
+  python scripts/datasets/build_dbp_dataset.py build --target 5000
+  python scripts/datasets/build_dbp_dataset.py all --base-url http://localhost:8091/v1 --model qwen2.5-32b-instruct
 Every stage is resumable: re-running skips what is already done.
 """
 import argparse
@@ -266,7 +266,7 @@ async def crawl_webforms(url, html, f, a, sink, bar):
         bar.set_postfix(qa=sink.count, page=page, rows=len(items))
         empty = empty + 1 if not items else 0
         if empty >= 2:
-            log.warning("Two pages with no Q&A rows - stopping (check parser with `scrape_dbp.py probe`).")
+            log.warning("Two pages with no Q&A rows - stopping (check parser with `python3 scripts/datasets/scrape_dbp.py probe`).")
             break
         page = current_page(soup, page)
         nxt = pick_postback(soup, page) or pick_telerik_next(soup, page)

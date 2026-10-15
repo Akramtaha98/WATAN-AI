@@ -178,3 +178,9 @@ def test_zero_retention_disables_cleanup_instead_of_expiring_everything():
     manager = RetentionManager(Settings(retention_days=0), Col())
     assert not manager.enabled
     assert manager.prune_sync() == {'disabled':True, 'deleted':0}
+
+
+def test_spelling_morphology_routes_to_dbp_without_memorizing_question():
+    from api.main import route_intent
+    assert route_intent("Adakah 'urus setia' dieja sebagai satu perkataan?") is Intent.DBP_GRAMMAR_FLOW
+    assert route_intent("Bagaimana mengeja perkataan ini?") is Intent.DBP_GRAMMAR_FLOW

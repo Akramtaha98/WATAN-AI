@@ -282,7 +282,8 @@ def fix_informal(text: str) -> str:
 _GENERIC_Q = frozenset({"ejaan", "betul", "salah", "yang", "apakah", "apa", "mana", "manakah", "atau", "dan", "itu",
                         "ini", "bagaimana", "ialah", "adakah", "terangkan", "jelaskan", "berikut", "contoh", "dbp",
                         "di", "ke", "dari", "dalam", "untuk", "dengan", "pada", "bagi", "adalah", "kah", "boleh",
-                        "bila", "bilakah", "mengapa", "kenapa", "siapa", "siapakah", "satu", "beza", "perbezaan"})
+                        "bila", "bilakah", "mengapa", "kenapa", "siapa", "siapakah", "satu", "beza", "perbezaan",
+                        "dieja", "mengeja", "perkataan", "sebagai", "semak", "setiap", "beri", "berikan", "bentuk", "soalan"})
 
 
 def substantive_tokens(query: str) -> set[str]:
@@ -363,6 +364,8 @@ _PURE_GRAMMAR_RE = _phrase_re(_PURE_GRAMMAR)
 
 
 def route_intent(query: str) -> Intent:
+    if re.search(r"\b(dieja|mengeja|ejaan|tatabahasa|peribahasa|imbuhan|awalan|akhiran|frasa|kata (?:pemeri|sendi|majmuk))\b", query, re.I):
+        return Intent.DBP_GRAMMAR_FLOW
     if reviewed_rules(query) and (re.search(r"\b(eja\w*|beza|perbezaan|ayat|betul\w*|terpisah|rapat|jarak|pemeri|tatabahasa)\b", query, re.I) or is_short_comparison(query)):
         return Intent.DBP_GRAMMAR_FLOW
     if is_short_comparison(query):

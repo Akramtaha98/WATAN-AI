@@ -6,11 +6,11 @@
 #   4-bit and the H200 141GB in 16-bit). Pass --model_name unsloth/Qwen3-8B to go back to 8B.
 #
 #   Smoke test (RTX 5090, 4-bit QLoRA - default, ~10-12GB VRAM):
-#     python3 train_qwen3_unsloth.py --data_path train_data.jsonl --val_path val_data.jsonl \
+#     python3 scripts/training/train_qwen3_unsloth.py --data_path train_data.jsonl --val_path val_data.jsonl \
 #         --output_dir checkpoints/smoke_test --max_steps 50 --max_seq_length 4096 --no_gguf
 #
 #   Full run (H200, via submit_h200.sh - 16-bit LoRA, no bitsandbytes):
-#     python3 train_qwen3_unsloth.py --data_path data/dbp_synthetic_reasoning_5k.jsonl \
+#     python3 scripts/training/train_qwen3_unsloth.py --data_path data/dbp_synthetic_reasoning_5k.jsonl \
 #         --output_dir /shared/warisan_project/models/qwen_dbp_reasoning_final \
 #         --num_train_epochs 3 --per_device_train_batch_size 8 --max_seq_length 8192 --load_in_4bit 0
 import argparse, os
