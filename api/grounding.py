@@ -26,6 +26,18 @@ RULES = [
     (r"\b(tanda soal|ayat tanya)\b", "Tanda soal",
      "Tanda soal digunakan pada akhir ayat tanya. Contoh: Siapakah nama kamu? Bolehkah saya keluar sebentar?",
      "https://prpm.dbp.gov.my/Cari1?d=175768&keyword=tanda+soal"),
+    (r"\b(kerjasama|kerja sama)\b", "Ejaan kerjasama",
+     "Kerjasama ialah kata majmuk mantap yang ditulis sebagai satu perkataan, bukan kerja sama.",
+     "https://prpm.dbp.gov.my/Cari1?d=175768&keyword=garispanduan"),
+    (r"\bjusteru\b", "Makna dan penggunaan justeru",
+     "Justeru bermaksud kebetulan, tepat atau kena benar; juga malahan atau bahkan. Contoh makna malahan: Saya tidak pernah mengkhianati dia, justeru saya menolong dia. Sesuaikan dengan konteks; memadai justeru, bukan justeru itu.",
+     "https://prpm.dbp.gov.my/Cari1?d=175768&keyword=justeru"),
+    (r"\baur dengan tebing\b", "Bagai aur dengan tebing",
+     "Bagai aur dengan tebing menggambarkan hubungan erat dan sikap saling menolong. Boleh digunakan untuk kerjasama antara sahabat atau anggota masyarakat, bukan hubungan keluarga sahaja.",
+     "https://prpm.dbp.gov.my/Cari1?d=175768&keyword=bagai+aur+dengan+tebing"),
+    (r"\bpara\s+(pelajar|guru|tetamu)\b", "Bilangan jamak dengan para",
+     "Para menunjukkan bilangan jamak, contohnya para pelajar atau para guru. Untuk maksud jamak biasa, gunakan para pelajar dan elakkan pengulangan para pelajar-pelajar.",
+     "https://prpm.dbp.gov.my/Cari1?d=175768&keyword=para+III"),
 ]
 
 

@@ -1117,6 +1117,16 @@ class KnowledgeIndexer:
                     metas.append(m)
                 embs = await self.embedder.aencode_many(texts)
                 await asyncio.to_thread(self.col.upsert, ids, texts, embs, metas)
+                # Only remove obsolete chunks after the complete replacement has been
+                # upserted; the marker can occur in a later batch after a restart.
+                for row in good:
+                    if row.get("document_end") and row.get("document_ids"):
+                        doc_id = row.get("metadata", {}).get("doc_id")
+                        if doc_id:
+                            old = await asyncio.to_thread(self.col.get, where={"doc_id": doc_id}, include=[])
+                            stale = set(old["ids"]) - set(row["document_ids"])
+                            if stale:
+                                await asyncio.to_thread(self.col.delete, list(stale))
                 total += len(good)
             self._offset = new_off                      # advance only after the upsert succeeded
             await asyncio.to_thread(self._save_offset)

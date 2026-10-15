@@ -623,9 +623,11 @@ class CrawlerDaemon:
                 "scraped_at_timestamp": scraped, "scraped_at_epoch": epoch, "published": d.published,
                 "source_type": d.source_type, "source_name": d.source_name, "quality_score": q,
                 "section": ch.section, "chunk_index": i, "n_tokens": ch.tokens, "language": "ms",
-                "doc_id": doc_id, "revid": item.revid}})
+                "doc_id": doc_id, "revid": item.revid, "document_version": str(item.revid or chash[:12])}})
         if not rows:
             return Outcome("rejected", "no_usable_chunks", content_hash=chash)
+        rows[-1]["document_end"] = True
+        rows[-1]["document_ids"] = [r["id"] for r in rows]
         return Outcome("indexed", doc_id=doc_id, content_hash=chash, chunks=rows)
 
     def _append_jsonl(self, rows: list[dict]) -> None:
