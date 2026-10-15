@@ -163,3 +163,14 @@ def test_jsonl_offset_and_old_version_are_preserved_until_replacement_succeeds(t
     assert asyncio.run(indexer.ingest_once()) == 1
     assert col.deleted == ['old-chunk']
     assert int((tmp_path/'offset').read_text()) == path.stat().st_size
+
+
+def test_zero_retention_disables_cleanup_instead_of_expiring_everything():
+    from api.main import RetentionManager
+    class Col:
+        ok = True
+        def get(self, **_): raise AssertionError('disabled retention must not query')
+        def delete(self, _): raise AssertionError('disabled retention must not delete')
+    manager = RetentionManager(Settings(retention_days=0), Col())
+    assert not manager.enabled
+    assert manager.prune_sync() == {'disabled':True, 'deleted':0}

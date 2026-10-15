@@ -1158,7 +1158,7 @@ class RetentionManager:
 
     @property
     def enabled(self) -> bool:
-        return self.col is not None and self.col.ok
+        return self.s.retention_days > 0 and self.col is not None and self.col.ok
 
     def _is_permanent(self, m: dict) -> bool:
         p = m.get("permanent")
@@ -1202,6 +1202,8 @@ class RetentionManager:
                     f.write(json.dumps({"id": id_, "text": doc, "metadata": meta}, ensure_ascii=False) + "\n")
 
     def prune_sync(self, dry_run: bool = False) -> dict:
+        if self.s.retention_days <= 0:
+            return {"disabled": True, "deleted": 0}
         t0 = time.time()
         cutoff = t0 - self.s.retention_days * 86400
         old = self._collect_old(cutoff)
