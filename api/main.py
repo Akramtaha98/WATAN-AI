@@ -1766,7 +1766,7 @@ class RagService:
     def _trace(self, q: str, raw: str, final: str) -> None:
         """Make post-processing visible: log raw model output when it was shortened a lot (or always in debug)."""
         if self.s.debug_answers or len(final) < 0.6 * len(raw):
-            log.warning("[Answer] q=%r raw(%d)=%r final(%d)=%r", q[:80], len(raw), raw[:700], len(final), final[:400])
+            log.warning("[Answer] output changed during validation: raw_chars=%d final_chars=%d", len(raw), len(final))
 
     # -- DBP style enforcement ------------------------------------------
     async def _polish(self, answer: str) -> str:
