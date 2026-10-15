@@ -20,3 +20,13 @@ A quick tunnel and an OnDemand allocation are temporary. For launch, provision a
 Store encrypted/off-host backups in an approved destination. With the API/crawler stopped, copy the Chroma directory, crawler SQLite queue, feedback database and configuration using their supported backup methods. Restore into an isolated staging directory, verify document counts and sample retrieval, then test rollback. Do not copy a live Chroma directory and call that a proven backup. Credential rotation must be completed with the credential providers; code removal does not revoke old keys.
 
 Human release review must assess unseen Malay questions and citations. Automated model checking can still make mistakes. Jawi remains unsupported. Translation is model-generated and needs independent evaluation. Do not advertise universal correctness or complete production readiness until these gates pass.
+
+## Retention incident and verified recovery (2026-10-16)
+
+During candidate activation, setting retention to zero exposed an existing bug: zero was interpreted as immediate expiry. The general collection dropped from 563 to 167 chunks. The DBP collection remained at 24,480 records. This was reported during the session.
+
+The corrected retention manager disables cleanup for zero or negative values, including direct calls to its pruning method. With the API stopped, the recovery tool saved an offline snapshot and reinserted all 396 archived chunk IDs. It verified every archived ID and a final general count of 563. The snapshot is at `/home/akramtaha/.warisan/backups/before-archive-restore-20261016-035121`; proof is in `evidence/h200-archive-recovery.png`. Original archive files were retained. This additive recovery is not a substitute for an off-host disaster-recovery test.
+
+## Older DBP source records
+
+The original DBP corpus contains `DBP_KhidmatNasihat` provenance and stable record IDs, but lacks original article URLs. The candidate accepts that provenance only from the configured DBP collection. It labels generated PRPM search links as archive lookups, preserving the record ID and evidence excerpt. These links are not exact original-page citations. Recover original source URLs from the ingestion source before claiming full original-page traceability.

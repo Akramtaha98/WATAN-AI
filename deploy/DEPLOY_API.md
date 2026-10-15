@@ -1,29 +1,43 @@
-# Warisan API - production runbook (H200, no root)
+# WANTAN AI · H200 operations
 
-`api/main.py` is the only backend. The older `app/api/*` stack is legacy and is not started.
+The production candidate uses `api/main.py`. The earlier `app/` server remains legacy. Keep a single API worker when using local Chroma persistence.
 
-## One-time setup
+## Current staging arrangement
+
+The candidate checkout is `/home/akramtaha/wantan-production-candidate`; the original `/home/akramtaha/warisan_project` checkout and its local edits are preserved. Existing authenticated vLLM on loopback port 8091 serves the adapters. Candidate configuration is private at `~/.warisan/candidate.env`, referencing existing credentials outside Git.
+
+The candidate API binds to `127.0.0.1:8501`. The user-space watchdog is scoped to **the API only**. It cannot survive the termination of an OnDemand allocation or a host reboot.
+
+Inspect API status without adopting or stopping other services:
+
 ```bash
-cd ~/warisan_project && git pull            # or copy deploy/ into the repo
-mkdir -p deploy && cp warisan_ctl.sh env.example requirements-api.txt deploy/   # if not already there
-cp deploy/env.example ~/.warisan.env && chmod 600 ~/.warisan.env && nano ~/.warisan.env
-chmod +x deploy/warisan_ctl.sh
-~/rag_env/bin/python -m pip freeze > deploy/requirements-api.lock.txt
+curl -fsS http://127.0.0.1:8501/api/health
+cat ~/.warisan/run/api.pid
+readlink -f /proc/$(cat ~/.warisan/run/api.pid)/cwd
 ```
 
-## Daily use
-```bash
-deploy/warisan_ctl.sh start all        # vLLM -> API -> tunnel (+ crawler if CRAWLER_ENABLED=1)
-deploy/warisan_ctl.sh status
-deploy/warisan_ctl.sh logs api 100
-deploy/warisan_ctl.sh watchdog-bg      # restarts crashed/unhealthy services every 30 s (5 restarts / 10 min max)
-deploy/warisan_ctl.sh watchdog-stop
-deploy/warisan_ctl.sh stop all         # a manual stop is respected by the watchdog
-```
-Services started by hand (notebook cells) are adopted automatically, not duplicated.
-Logs: `~/.warisan/logs/*.log` (rotated at 50 MB). PID files: `~/.warisan/run/`.
+After verifying the candidate PID and cwd, manage only that service:
 
-## Limits (be honest about them)
-- This server is an interactive OnDemand session. When the session or the machine restarts, **everything stops,
-  including the watchdog**; there is no systemd/cron here. Run `watchdog-bg` after every restart.
-- True automatic restart after a reboot needs a UKM admin to run the services as a persistent unit or a long-lived job.
+```bash
+export WARISAN_ROOT="$HOME/wantan-production-candidate"
+export WARISAN_ENV="$HOME/.warisan/candidate.env"
+export WARISAN_SERVICES=api
+bash "$WARISAN_ROOT/deploy/warisan_ctl.sh" restart api
+bash "$WARISAN_ROOT/deploy/warisan_ctl.sh" watchdog-bg
+```
+
+A manual `stop api` leaves a marker respected by the watchdog. Do not use `stop all` on this shared server. Existing named tunnels may support access to other tools.
+
+## Updating the candidate
+
+Inspect the fetched branch before activating it. `deploy/activate_candidate.sh` loads the original private environment, writes a private candidate overlay, verifies the known API's cwd, pauses watchdog recovery during the switch, stops only that API and checks readiness. It shares the existing model server and data directory; do not run a second Chroma client against that directory concurrently.
+
+Leave `WANTAN_RESTORE_ARCHIVE` unset during normal updates. The archive restoration switch is a recovery procedure, not a deployment step. Retention is disabled with `RETENTION_DAYS=0`; regression tests ensure zero cannot prune documents. Crawling and automatic web indexing remain disabled pending integration acceptance.
+
+See [candidate operations and rollback](../docs/production-repair/OPERATIONS.md) before switching. For a new server, install `deploy/requirements-api.txt` into a dedicated environment, provision model weights and a separately tested CUDA/vLLM environment, and create private secrets from `deploy/env.example`. Do not overwrite an existing secret file with an example.
+
+## Container alternative and release limits
+
+Root `docker-compose.yml` requires an explicitly selected, tested `VLLM_IMAGE` digest, local models/data and private secrets. It has configuration regression coverage but has not been built or GPU-tested here.
+
+Public launch still requires a stable route, persistent UKM allocation, credential rotation, independent language evaluation, capacity/outage tests and an off-host restore exercise. A successful health check alone does not prove launch readiness.

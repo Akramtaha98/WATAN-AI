@@ -1,0 +1,47 @@
+[
+  {
+    "name": "backend",
+    "command": [
+      "/private/tmp/wantan-prod-venv/bin/python",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_production_backend.py",
+      "tests/test_deployment_config.py"
+    ],
+    "cwd": "/Users/akramtaha/Work/Project/Warisan/tmp/wantan-production-repair",
+    "exit": 0,
+    "expected": "16 passed",
+    "matched": true,
+    "sha256": "7a5b127a3e09f189cc5fabcec1f6828477c70f7b266aa0603c860426f737cc8c",
+    "bytes": 635
+  },
+  {
+    "name": "website",
+    "command": [
+      "npm",
+      "run",
+      "verify"
+    ],
+    "cwd": "/Users/akramtaha/Work/Project/Warisan/tmp/wantan-production-repair",
+    "exit": 0,
+    "expected": "# pass 19",
+    "matched": true,
+    "sha256": "cc367d389f7f43e76bc39246fe3713a6d9214779d197f1acfe9555eed9d78734",
+    "bytes": 8333
+  },
+  {
+    "name": "repository",
+    "command": [
+      "npm",
+      "run",
+      "verify:repository"
+    ],
+    "cwd": "/Users/akramtaha/Work/Project/Warisan/tmp/wantan-production-repair",
+    "exit": 0,
+    "expected": "Repository documentation, migration and deployment references verified",
+    "matched": true,
+    "sha256": "bb3554d89756625bfe37ff94f8d69184fd36c8ee4722cc02a39d6d86fe266517",
+    "bytes": 156
+  }
+]
