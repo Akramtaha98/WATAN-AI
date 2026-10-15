@@ -184,3 +184,17 @@ def test_spelling_morphology_routes_to_dbp_without_memorizing_question():
     from api.main import route_intent
     assert route_intent("Adakah 'urus setia' dieja sebagai satu perkataan?") is Intent.DBP_GRAMMAR_FLOW
     assert route_intent("Bagaimana mengeja perkataan ini?") is Intent.DBP_GRAMMAR_FLOW
+
+
+def test_only_the_trusted_dbp_collection_may_use_archive_provenance():
+    from api.main import ChromaRetriever
+    meta={'source':'DBP_KhidmatNasihat'}
+    assert ChromaRetriever._hit('record','text',meta,.8,'dense').reference_type == 'direct'
+    assert ChromaRetriever._hit('record','text',meta,.8,'dense',True).reference_type == 'dbp_archive'
+    class Archive:
+        async def dense(self, *_):
+            return [ChromaRetriever._hit('real-id','Urus setia dieja terpisah.',meta,.8,'dense',True)]
+    svc=service();svc.dbp_dense=Archive()
+    hits,_,_,_=asyncio.run(svc._retrieve_dbp('Adakah urus setia dieja sebagai satu perkataan?',np.array([1.,0.])))
+    assert len(hits)==1 and hits[0].reference_type=='archive_lookup'
+    assert hits[0].id=='real-id' and 'keyword=urus+setia' in hits[0].url

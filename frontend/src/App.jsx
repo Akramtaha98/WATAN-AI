@@ -203,6 +203,7 @@ function SourceList({ sources }) {
                 {safeSourceUrl(source.url)
                   ? <a href={safeSourceUrl(source.url)} target="_blank" rel="noopener noreferrer">{source.title || source.url}</a>
                   : <strong>{source.title || "Rujukan tanpa pautan"}</strong>}
+                {source.referenceType === "archive_lookup" && <small>Petikan arkib DBP · pautan carian PRPM, bukan halaman asal</small>}
                 <p>{source.excerpt || source.preview}</p>
               </div>
             </div>

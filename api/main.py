@@ -80,7 +80,7 @@ import time
 import unicodedata
 from collections import Counter, OrderedDict, defaultdict, deque
 from datetime import datetime, timezone
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlparse, quote_plus
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from enum import Enum
@@ -106,7 +106,7 @@ NOT_FOUND = "Berdasarkan rujukan DBP yang sedia ada, tiada maklumat khusus menge
 # ════════════════════════════════════════════════════════════════════════════
 # 1. Settings
 # ════════════════════════════════════════════════════════════════════════════
-PROMPT_VERSION = "2026-10-16.grounded-v3"     # bump whenever a prompt, router rule or post-processing step changes answers
+PROMPT_VERSION = "2026-10-16.grounded-v4"     # bump whenever a prompt, router rule or post-processing step changes answers
 
 
 @dataclass(frozen=True)
@@ -576,10 +576,11 @@ class Hit:
     score: float = 0.0
     title: str = ""
     url: str = ""
+    reference_type: str = "direct"
 
     def public(self) -> dict:
         return {"id": self.id, "kind": self.kind, "title": self.title, "url": self.url,
-                "score": round(self.score, 4), "snippet": self.text[:1200]}
+                "score": round(self.score, 4), "snippet": self.text[:1200], "reference_type": self.reference_type, "record_id": self.id}
 
 
 class BM25Index:
@@ -668,8 +669,9 @@ class ChromaRetriever:
     * `score` is always a cosine similarity, whatever space the collection was built with.
     * NOTE: the collection must have been indexed with the same embedding model (BGE-M3)."""
 
-    def __init__(self, persist_dir: str, collection: str, load_docs_for_bm25: bool = False, create: bool = False):
+    def __init__(self, persist_dir: str, collection: str, load_docs_for_bm25: bool = False, create: bool = False, trusted_dbp: bool = False):
         self.name, self.col = collection, None
+        self.trusted_dbp = trusted_dbp
         self._bm: tuple[Optional[BM25Index], list] = (None, [])
         self._lock = threading.RLock()
         self.dirty = False                     # True when the collection changed since the BM25 snapshot
@@ -726,10 +728,12 @@ class ChromaRetriever:
     _build_bm25 = rebuild_bm25                                  # backwards-compatible name
 
     @staticmethod
-    def _hit(id_: str, text: str, meta: Optional[dict], score: float, kind: str) -> Hit:
+    def _hit(id_: str, text: str, meta: Optional[dict], score: float, kind: str, trusted_dbp: bool = False) -> Hit:
         meta = meta or {}
+        archived = trusted_dbp and meta.get("source") == "DBP_KhidmatNasihat"
         return Hit(id_, text, kind, score, title=str(meta.get("title", "")),
-                   url=str(meta.get("source_url") or meta.get("url") or ""))
+                   url=str(meta.get("source_url") or meta.get("url") or ""),
+                   reference_type="dbp_archive" if archived else "direct")
 
     # ---- search -----------------------------------------------------------------------
     def _dense(self, q_emb: np.ndarray, k: int) -> list[Hit]:
@@ -739,7 +743,7 @@ class ChromaRetriever:
                 return []
             r = self.col.query(query_embeddings=[q_emb.tolist()], n_results=min(k, n),
                                include=["documents", "metadatas", "distances"])
-        return [self._hit(i, d, m, self._sim(float(dist)), "dense")
+        return [self._hit(i, d, m, self._sim(float(dist)), "dense", self.trusted_dbp)
                 for i, d, m, dist in zip(r["ids"][0], r["documents"][0], r["metadatas"][0], r["distances"][0])]
 
     async def dense(self, q_emb: np.ndarray, k: int) -> list[Hit]:
@@ -1566,7 +1570,8 @@ class ChatResponse(BaseModel):
             self.top_score = self.max_dense_score
         if not self.sources:
             self.sources = [{"index": i + 1, "title": c.get("title", ""), "url": c.get("url", ""),
-                             "excerpt": c.get("snippet", ""), "kind": c.get("kind", ""), "score": c.get("score")}
+                             "excerpt": c.get("snippet", ""), "kind": c.get("kind", ""), "score": c.get("score"),
+                             "reference_type": c.get("reference_type", "direct"), "record_id": c.get("record_id", c.get("id", ""))}
                             for i, c in enumerate(self.contexts)]
         return self
 
@@ -1727,6 +1732,13 @@ class RagService:
         topic = substantive_tokens(q)
         rules = [h for h in rules if overlaps_topic(topic, h.title, h.text)]
         kg = [h for h in kg if overlaps_topic(topic, h.text)]
+        # The existing DBP archive stores provenance and record IDs, but no original
+        # article URLs. Preserve those records and label the generated PRPM URL as
+        # a LOOKUP, never as the exact original source page.
+        lookup = quote_plus(" ".join(t for t in tokenize(q) if t in topic)[:160])
+        dense = [dataclasses.replace(h, title=f"Arkib DBP · rekod {h.id}",
+                    url=f"https://prpm.dbp.gov.my/Cari1?d=175768&keyword={lookup}", reference_type="archive_lookup")
+                 if h.reference_type == "dbp_archive" and not h.url else h for h in dense]
         dbp_max = max((h.score for h in dense), default=0.0)
         dense = [h for h in dense if h.score >= s.dbp_min_score - 0.10][: s.final_n]   # drop clearly unrelated passages
         curated = [Hit("reviewed-" + str(i), text, "rule", 1.0, title=title, url=url)
@@ -2083,7 +2095,7 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
                                   s.general_collection, s.dataset_version, s.cache_version])
         cache.load(s.cache_path)
         d = dbp_dense if dbp_dense is not None else await asyncio.to_thread(
-            ChromaRetriever, s.chroma_persist_dir, s.dbp_collection)
+            ChromaRetriever, s.chroma_persist_dir, s.dbp_collection, trusted_dbp=True)
         g = general if general is not None else await asyncio.to_thread(
             ChromaRetriever, s.chroma_persist_dir, s.general_collection, True, True)   # create if missing
         g = g if g and g.ok else None

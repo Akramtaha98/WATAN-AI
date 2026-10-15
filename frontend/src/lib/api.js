@@ -11,6 +11,8 @@ function normalizeSource(x, i) {
   return {
     index: x?.index ?? i + 1,
     title: String(x?.title || ""),
+    referenceType: String(x?.reference_type || "direct"),
+    recordId: String(x?.record_id || ""),
     url: String(x?.url || ""),
     excerpt,
     kind: String(x?.kind || x?.category || ""),

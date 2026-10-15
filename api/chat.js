@@ -15,6 +15,8 @@ export function mapBackend(d, question, body) {
     return {
       index: x.index ?? i + 1,
       title: String(x.title || ""),
+      reference_type: x.reference_type || "direct",
+      record_id: x.record_id || "",
       url: String(x.url || ""),
       excerpt,
       kind: String(x.kind || ""),
