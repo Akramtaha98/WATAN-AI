@@ -176,6 +176,7 @@ class StateDB:
         name TEXT PRIMARY KEY, fails INTEGER DEFAULT 0, next_try REAL DEFAULT 0, last_ok REAL, last_error TEXT);
     CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
     CREATE TABLE IF NOT EXISTS pending_wiki(title TEXT PRIMARY KEY, url TEXT, revid INTEGER);
+    CREATE TABLE IF NOT EXISTS pending_rss(url TEXT PRIMARY KEY, payload TEXT);
     """
 
     def __init__(self, path: str):
@@ -252,6 +253,15 @@ class StateDB:
 
     def meta_set(self, k: str, v: str) -> None:
         self._q("INSERT OR REPLACE INTO meta(k,v) VALUES(?,?)", (k, v))
+
+    def enqueue_rss(self, payload: dict) -> None:
+        self._q("INSERT OR IGNORE INTO pending_rss VALUES(?,?)", (payload["url"], json.dumps(payload)))
+
+    def pending_rss(self) -> list:
+        return [json.loads(row[0]) for row in self._q("SELECT payload FROM pending_rss ORDER BY rowid")]
+
+    def ack_rss(self, url: str) -> None:
+        self._q("DELETE FROM pending_rss WHERE url=?", (url,))
 
     def enqueue_wiki(self, changes: dict, cursor: str) -> None:
         # Commit discovery and cursor together. Processing limits and crashes leave
@@ -523,7 +533,8 @@ class CrawlerDaemon:
         st: Counter = Counter()
         filtered: Counter = Counter()
         ev("Cycle", f"#{self.cycle_no} start ({now_iso()})")
-        sources = [self._rss_items(st), self._wiki_items(st)]
+        sources = ([self._rss_items(st), self._wiki_items(st)] if self.cycle_no % 2 else
+                   [self._wiki_items(st), self._rss_items(st)])
         done = False
         for src in sources:
             async for item in src:
@@ -559,6 +570,7 @@ class CrawlerDaemon:
             ev("Filtered", f"{out.reason} | {d.title[:60]} | {d.url}")
             self.db.mark_url(d.url, d.source_name, d.title, "rejected", out.reason, out.content_hash, item.revid)
             self.db.ack_wiki(d.url, item.revid)
+            self.db.ack_rss(d.url)
             return
         st["chunked"] += len(out.chunks)
         ev("Chunked", f"{len(out.chunks)} chunks ({sum(c['metadata']['n_tokens'] for c in out.chunks)} tokens) | {d.title[:60]}")
@@ -578,6 +590,7 @@ class CrawlerDaemon:
         self.db.add_hash(out.content_hash, d.url)
         self.db.mark_url(d.url, d.source_name, d.title, "indexed", "", out.content_hash, item.revid, len(out.chunks))
         self.db.ack_wiki(d.url, item.revid)
+        self.db.ack_rss(d.url)
 
     # ---- processing (CPU, runs in a worker thread) ----------------------------------------------
     def _process(self, item: Item) -> Outcome:
@@ -690,19 +703,28 @@ class CrawlerDaemon:
                 if not cat and e.get("tags"):
                     cat = e.tags[0].get("term", "")
                 body = (e.get("content") or [{}])[0].get("value") or e.get("summary", "")
-                text = P.html_to_text(body)
-                if len(text.split()) < cfg.fetch_full_below_words:
-                    page = await fx.get(link)
-                    if page is None:
-                        st["fetch_errors"] += 1
-                        continue                                     # transient: retried next cycle (not marked)
-                    full = P.html_to_text(page.text, body_selector=feed.get("body_selector", ""))
-                    if len(full.split()) > len(text.split()):
-                        text = full
+                self.db.enqueue_rss({"url":link,"title":title,"body":body,"published":pub,
+                                     "source_name":name,"category_hint":cat,"body_selector":feed.get("body_selector", "")})
                 new += 1
-                yield Item(P.RawDoc(url=link, title=title, text=text, published=pub, source_type="rss",
-                                    source_name=name, category_hint=cat))
-            ev("Feed", f"{name}: {len(parsed.entries)} entries, {new} new")
+            ev("Feed", f"{name}: {len(parsed.entries)} entries, {new} discovered")
+        for pending in self.db.pending_rss():
+            if self.stop_evt.is_set():
+                return
+            link = pending["url"]
+            if self.db.url_row(link):
+                self.db.ack_rss(link)
+                continue
+            text = P.html_to_text(pending["body"])
+            if len(text.split()) < cfg.fetch_full_below_words:
+                page = await fx.get(link)
+                if page is None:
+                    st["fetch_errors"] += 1
+                    continue  # remains durable even if the item disappears from the feed
+                full = P.html_to_text(page.text, body_selector=pending["body_selector"])
+                if len(full.split()) > len(text.split()):
+                    text = full
+            yield Item(P.RawDoc(url=link, title=pending["title"], text=text, published=pending["published"],
+                                source_type="rss", source_name=pending["source_name"], category_hint=pending["category_hint"]))
 
     def _fails(self, name: str) -> int:
         r = self.db._q("SELECT fails FROM feed_health WHERE name=?", (name,))

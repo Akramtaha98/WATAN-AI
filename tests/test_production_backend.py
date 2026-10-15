@@ -129,8 +129,12 @@ def test_wikipedia_queue_survives_reopen_and_only_acks_completed_revision(tmp_pa
     path = str(tmp_path/'queue.db')
     db = module.StateDB(path)
     db.enqueue_wiki({'Article':{'revid':7}, 'Other':{'revid':8}}, 'cursor')
+    db.enqueue_rss({'url':'https://example.test/news','body':'Pending content'})
     db.close(); db = module.StateDB(path)
     assert len(db.pending_wiki()) == 2 and db.meta_get('wiki_rc_cursor') == 'cursor'
+    assert db.pending_rss()[0]['body'] == 'Pending content'
+    db.ack_rss('https://example.test/news')
+    assert not db.pending_rss()
     db.ack_wiki('https://ms.wikipedia.org/wiki/Article', 6)
     assert len(db.pending_wiki()) == 2
     db.ack_wiki('https://ms.wikipedia.org/wiki/Article', 7)

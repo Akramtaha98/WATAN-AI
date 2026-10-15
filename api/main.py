@@ -1015,6 +1015,7 @@ class KnowledgeIndexer:
         self._tasks: set[asyncio.Task] = set()
         self._offset = self._load_offset()
         self.stats = Counter()
+        self.on_update = lambda: None
 
     @property
     def enabled(self) -> bool:
@@ -1050,6 +1051,7 @@ class KnowledgeIndexer:
                 return
             embs = await self.embedder.aencode_many(texts)
             await asyncio.to_thread(self.col.upsert, ids, texts, embs, metas)
+            self.on_update()
             self.stats["web_indexed"] += len(ids)
             log.info("[Indexed] %d live-web snippets -> %s", len(ids), self.col.name)
         except Exception as e:
@@ -1133,6 +1135,7 @@ class KnowledgeIndexer:
             if len(rows) < self.s.live_ingest_batch:
                 break
         if total:
+            self.on_update()
             self.stats["jsonl_ingested"] += total
             log.info("[Indexed] %d crawler chunks ingested -> %s", total, self.col.name)
         return total
@@ -1840,8 +1843,6 @@ class RagService:
             raw = answer
             answer = strip_unverified_pages(await self._polish(answer), hits)
             self._trace(q, raw, answer)
-            if self.indexer and not volatile:               # background: the next similar query hits local RAG
-                self.indexer.schedule_web(q, results)
         return Generated(answer, used, "live_web_search", [h.public() for h in hits],
                          cacheable=ok and not volatile, insufficient=True, max_score=max_score)
 
@@ -1943,6 +1944,8 @@ class RagService:
                             break
                     hits = [Hit(c["id"], c.get("snippet", ""), c.get("kind", ""), c.get("score", 0),
                                 c.get("title", ""), c["url"]) for c in supported]
+                    if self.indexer and g.retrieval_source == "live_web_search" and not _TIME_SENSITIVE_RE.search(q):
+                        self.indexer.schedule_web(q, [WebResult(c.get("title", ""), c["url"], c.get("snippet", "")) for c in supported])
                     return dataclasses.replace(g, answer=set_citation(answer, hits), contexts=supported)
                 if attempt == 0:
                     answer, used = await self.llm.chat([self.s.dbp_model, self.s.general_model], [
@@ -2083,6 +2086,7 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
         g = g if g and g.ok else None
         web = WebSearch(s)
         indexer = KnowledgeIndexer(s, emb, g)
+        indexer.on_update = cache.clear
         retention = RetentionManager(s, g)
         app.state.svc = RagService(
             s, emb, client, cache, RuleStore(s.rules_path), KnowledgeGraph(s.kg_path),
