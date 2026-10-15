@@ -16,4 +16,6 @@ tests
 /models
 /notebooks
 /datasets
-/warisan_pipeline
+warisan_pipeline/data
+warisan_pipeline/*.log
+warisan_pipeline/*.out

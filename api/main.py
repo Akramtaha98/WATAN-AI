@@ -106,7 +106,7 @@ NOT_FOUND = "Berdasarkan rujukan DBP yang sedia ada, tiada maklumat khusus menge
 # ════════════════════════════════════════════════════════════════════════════
 # 1. Settings
 # ════════════════════════════════════════════════════════════════════════════
-PROMPT_VERSION = "2026-10-16.grounded-v2"     # bump whenever a prompt, router rule or post-processing step changes answers
+PROMPT_VERSION = "2026-10-16.grounded-v3"     # bump whenever a prompt, router rule or post-processing step changes answers
 
 
 @dataclass(frozen=True)

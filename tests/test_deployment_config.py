@@ -7,6 +7,7 @@ def test_container_runs_the_current_root_api():
     assert 'COPY api /app/api' in docker
     assert 'COPY app /app' not in docker
     assert 'api.main:app' in docker
+    assert '/warisan_pipeline\n' not in (ROOT/'.dockerignore').read_text()
     requirements = (ROOT/'requirements.txt').read_text()
     assert '-r deploy/requirements-api.txt' in requirements
     assert (ROOT/'deploy/requirements-api.txt').exists()
