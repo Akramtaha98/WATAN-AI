@@ -60,6 +60,11 @@ current_cwd="$(readlink -f "/proc/$api_pid/cwd")"
 kill -TERM "$api_pid"
 for _ in {1..30}; do kill -0 "$api_pid" 2>/dev/null || break; sleep 1; done
 kill -0 "$api_pid" 2>/dev/null && { echo 'Original API did not exit; candidate not started.' >&2; exit 1; }
+if [[ -n "${WANTAN_RESTORE_ARCHIVE:-}" ]]; then
+  "$HOME/rag_env/bin/python" "$candidate_root/deploy/restore_archive.py" "$WANTAN_RESTORE_ARCHIVE" || {
+    echo 'Archive recovery failed; starting corrected API for inspection.' >&2
+  }
+fi
 nohup "$HOME/rag_env/bin/python" -m uvicorn api.main:app --host 127.0.0.1 --port 8501 --workers 1 > "$HOME/.warisan/logs/candidate-api.log" 2>&1 < /dev/null &
 printf '%s\n' "$!" > "$HOME/.warisan/run/api.pid"
 printf '%s\n' "$candidate_root" > "$HOME/.warisan/run/candidate-root.txt"
