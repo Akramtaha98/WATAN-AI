@@ -57,6 +57,7 @@ api_pid="$(cat "$HOME/.warisan/run/api.pid")"
 [[ "$api_pid" =~ ^[0-9]+$ ]] || exit 1
 current_cwd="$(readlink -f "/proc/$api_pid/cwd")"
 [[ "$current_cwd" = "$original_root" || "$current_cwd" = "$candidate_root" ]] || { echo 'API cwd differs: inspect before switching.' >&2; exit 1; }
+touch "$HOME/.warisan/run/api.stopped"
 kill -TERM "$api_pid"
 for _ in {1..30}; do kill -0 "$api_pid" 2>/dev/null || break; sleep 1; done
 kill -0 "$api_pid" 2>/dev/null && { echo 'Original API did not exit; candidate not started.' >&2; exit 1; }
@@ -71,6 +72,7 @@ printf '%s\n' "$candidate_root" > "$HOME/.warisan/run/candidate-root.txt"
 candidate_pid="$!"
 for _ in {1..30}; do
   if curl -fsS --max-time 3 http://127.0.0.1:8501/api/health >/dev/null; then
+    rm -f "$HOME/.warisan/run/api.stopped"
     echo 'CANDIDATE_API_READY'; exit 0
   fi
   kill -0 "$candidate_pid" 2>/dev/null || break
