@@ -62,3 +62,20 @@ test("unavailable browser storage fails without breaking the app", () => {
   assert.deepEqual(loadChatHistory(broken), { sessions: [], activeSessionId: null });
   assert.equal(saveChatHistory({ sessions: [], activeSessionId: null }, broken), false);
 });
+
+test('a stale tab cannot overwrite a completed answer or resurrect a deleted conversation', () => {
+  const values = new Map();
+  const storage = { get length() { return values.size; }, key: (i) => [...values.keys()][i],
+    getItem: (k) => values.get(k) ?? null, setItem: (k, v) => values.set(k, v) };
+  const a = updateConversation({sessions: [], activeSessionId: null}, 'a', [message('u', 'user', 'Question A')], 10);
+  saveChatHistory(a, storage);
+  const staleB = loadChatHistory(storage);
+  const completeA = updateConversation(a, 'a', [...a.sessions[0].messages, message('r', 'assistant', 'Completed A')], 20);
+  saveChatHistory(completeA, storage);
+  const b = updateConversation(staleB, 'b', [message('b-u', 'user', 'Question B')], 30);
+  saveChatHistory(b, storage);
+  assert.equal(loadChatHistory(storage).sessions.find(s => s.id === 'a').messages.length, 2);
+  saveChatHistory(removeConversation(loadChatHistory(storage), 'a'), storage);
+  saveChatHistory(completeA, storage);
+  assert.equal(loadChatHistory(storage).sessions.some(s => s.id === 'a'), false);
+});

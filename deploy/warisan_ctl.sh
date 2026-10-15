@@ -47,13 +47,18 @@ load_env() {
   [ -n "$CLOUDFLARED_BIN" ] && [ -f "$TUNNEL_TOKEN_FILE" ] && SERVICES="$SERVICES tunnel"
   [ "${CRAWLER_ENABLED:-0}" = "1" ] && SERVICES="$SERVICES crawler"
   SERVICES="${WARISAN_SERVICES:-$SERVICES}"
+  export REQUIRE_GATEWAY_TOKEN=true
+  export WEB_AUTO_INDEX=false
+  export SEMANTIC_CACHE_ENABLED=false
+  export REQUEST_TIMEOUT_S=48
+  export FEEDBACK_PATH="${FEEDBACK_PATH:-$ROOT/data/feedback.sqlite3}"
 
   # environment the API process sees
   export VLLM_BASE_URL="${VLLM_BASE_URL:-http://127.0.0.1:$VLLM_PORT/v1}"
   export CHROMA_PERSIST_DIR="${CHROMA_PERSIST_DIR:-$ROOT/data/chroma_db}"
   export DBP_COLLECTION="${DBP_COLLECTION:-dbp_khidmatnasihat_bge_m3_atomic}"
   export RAG_DEVICE="${RAG_DEVICE:-cuda}" RAG_USE_FP16="${RAG_USE_FP16:-true}" TOKENIZERS_PARALLELISM=false
-  export DBP_PROMPT_MODE="${DBP_PROMPT_MODE:-minimal}" WEB_REQUIRE_MALAY="${WEB_REQUIRE_MALAY:-false}"
+  export DBP_PROMPT_MODE="${DBP_PROMPT_MODE:-compact}" WEB_REQUIRE_MALAY="${WEB_REQUIRE_MALAY:-true}"
 }
 
 # ---------- helpers ------------------------------------------------------
@@ -105,7 +110,7 @@ exec $HOME/vllm_env/bin/vllm serve $VLLM_MODEL --host $VLLM_HOST --port $VLLM_PO
 --enable-lora --max-lora-rank $r --max-loras 2 \
 --lora-modules warisan=$ROOT/qwen_dbp_v2/adapter warisan3=$ROOT/qwen_dbp_v3/adapter \
 --gpu-memory-utilization $VLLM_GPU_UTIL --max-model-len $VLLM_MAX_LEN" ;;
-    api)     echo "exec $PY_API -m uvicorn api.main:app --host $API_HOST --port $API_PORT --workers 1 --proxy-headers" ;;
+    api)     [ -n "${GATEWAY_TOKEN:-}" ] || { echo "GATEWAY_TOKEN is required" >&2; return 1; }; echo "exec $PY_API -m uvicorn api.main:app --host $API_HOST --port $API_PORT --workers 1 --proxy-headers" ;;
     tunnel)  echo "exec $CLOUDFLARED_BIN tunnel --protocol http2 run --token-file $TUNNEL_TOKEN_FILE" ;;
     crawler) echo "exec $PY_API $ROOT/warisan_pipeline/continuous_malay_crawler.py" ;;
   esac
@@ -122,7 +127,8 @@ start_one() {
     echo "vllm: another vllm process exists but is not healthy; stop it first ($0 stop vllm)" >&2; return 1; fi
   if [ "$s" = api ] && [ ! -d "$ROOT/api" ] && [ -z "${API_CMD:-}" ]; then echo "api: $ROOT/api not found" >&2; return 1; fi
   echo "$s: starting ..."
-  spawn "$s" "$(cmd_for "$s")"
+  local command; command=$(cmd_for "$s") || return 1
+  spawn "$s" "$command"
   local t=180; [ "$s" = vllm ] && t=900
   if wait_ready "$s" "$t"; then echo "$s: ready"; else echo "$s: NOT ready - see: $0 logs $s" >&2; return 1; fi
 }
@@ -133,7 +139,6 @@ stop_one() {                               # stop_one <svc> [internal]; a manual
   local p; p=$(cat "$(pidf "$s")"); kill_tree "$p"
   local i; for ((i=0;i<45;i++)); do kill -0 "$p" 2>/dev/null || break; sleep 1; done
   if kill -0 "$p" 2>/dev/null; then kill -KILL "$p" 2>/dev/null; pkill -KILL -P "$p" 2>/dev/null; fi
-  [ "$s" = vllm ] && pkill -u "$(id -u)" -f 'VLLM::EngineCore' 2>/dev/null
   rm -f "$(pidf "$s")"; echo "$s: stopped"
 }
 

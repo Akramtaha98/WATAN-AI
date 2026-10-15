@@ -1,3 +1,4 @@
+import { backendBase, backendRequest, clientIp } from "./_lib/backend.js";
 import { createTranslationResponse } from "./_lib/chat-core.js";
 
 const windows = new Map();
@@ -18,7 +19,9 @@ export default async function handler(request, response) {
   const ip = String(request.headers["x-forwarded-for"] || request.socket?.remoteAddress || "unknown").split(",")[0].trim();
   if (!allowed(ip)) return response.status(429).json({ detail: "Terlalu banyak permintaan terjemahan. Cuba lagi sebentar." });
   try {
-    const result = await createTranslationResponse(request.body, { token: request.headers["x-vercel-oidc-token"] });
+    const result = backendBase()
+      ? await backendRequest("translate", { body: request.body, ip: clientIp(request) })
+      : await createTranslationResponse(request.body, { token: request.headers["x-vercel-oidc-token"] });
     return response.status(200).json(result);
   } catch (error) {
     console.error("Translation request failed:", error?.message || error);

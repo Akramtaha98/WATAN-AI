@@ -14,3 +14,10 @@ app/*.py
 requirements.txt
 *.bak-*
 *.sqlite3
+# H200-only backend and research assets
+api/*.py
+/deploy
+/warisan_pipeline
+/datasets
+/qwen_dbp_v3
+*.ipynb

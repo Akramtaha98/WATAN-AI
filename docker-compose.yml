@@ -1,48 +1,40 @@
+# Optional H200 deployment. Native H200 instructions are in deploy/DEPLOY_API.md.
+# Pin VLLM_IMAGE to a tested image digest matching your GPU/driver before use.
 services:
-  llm:
-    image: ghcr.io/ggml-org/llama.cpp:server-vulkan
-    container_name: dbp-llm
+  vllm:
+    image: ${VLLM_IMAGE:?Set a tested vLLM image digest}
     restart: unless-stopped
-    devices:
-      - /dev/dri
-      - /dev/kfd
-    group_add:
-      - "${RENDER_GID}"
-      - "${VIDEO_GID}"
+    gpus: all
+    environment:
+      VLLM_API_KEY: ${VLLM_API_KEY:?Set VLLM_API_KEY}
     volumes:
-      - llama-cache:/root/.cache/llama.cpp
-    command: >
-      -hf ${LLAMA_HF_REPO}
-      --host 0.0.0.0
-      --port 8080
-      --ctx-size 8192
-      -ngl 99
-    networks:
-      - dbp-internal
-
-  chatbot:
-    build:
-      context: .
-    image: dbp-chatbot:1.0
-    container_name: dbp-chatbot
-    restart: unless-stopped
-    env_file:
-      - .env
-    ports:
-      - "${CHATBOT_HOST_PORT}:8501"
-    volumes:
-      - ./data/chroma_db:/app/data/chroma_db
-      - ./data_eval:/app/data_eval
+      - ${MODEL_ROOT:?Set the directory containing adapters}:/models:ro
       - huggingface-cache:/root/.cache/huggingface
-    networks:
-      - dbp-internal
+    command: >-
+      --model unsloth/Qwen3-14B --host 0.0.0.0 --port 8091
+      --enable-lora --max-loras 2 --max-lora-rank 16
+      --lora-modules warisan=/models/qwen_dbp_v2/adapter warisan3=/models/qwen_dbp_v3/adapter
+      --gpu-memory-utilization 0.35 --max-model-len 8192
+  api:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      VLLM_BASE_URL: http://vllm:8091/v1
+      VLLM_API_KEY: ${VLLM_API_KEY:?Set VLLM_API_KEY}
+      GATEWAY_TOKEN: ${GATEWAY_TOKEN:?Set GATEWAY_TOKEN}
+      REQUIRE_GATEWAY_TOKEN: 'true'
+      CHROMA_PERSIST_DIR: /app/data/chroma_db
+      DBP_COLLECTION: dbp_khidmatnasihat_bge_m3_atomic
+      RAG_DEVICE: cpu
+      LIVE_JSONL_PATH: ''
+      WEB_AUTO_INDEX: 'false'
+    ports:
+      - '127.0.0.1:8501:8501'
+    volumes:
+      - ./data:/app/data
+      - huggingface-cache:/root/.cache/huggingface
     depends_on:
-      - llm
-
-networks:
-  dbp-internal:
-    driver: bridge
-
+      - vllm
 volumes:
   huggingface-cache:
-  llama-cache:

@@ -1,12 +1,9 @@
-export default function handler(request, response) {
-  if (request.method !== "POST") return response.status(405).json({ detail: "Kaedah tidak dibenarkan." });
-  const rating = request.body?.rating;
-  if (!["helpful", "unhelpful"].includes(rating)) {
-    return response.status(422).json({ detail: "Penilaian tidak sah." });
-  }
-  const correction = String(request.body?.correction || "").trim();
-  if (rating === "unhelpful" && (correction.length < 3 || correction.length > 2000)) {
-    return response.status(422).json({ detail: "Sila berikan pembetulan antara 3 hingga 2000 aksara." });
-  }
-  return response.status(201).json({ status: "accepted", learning_mode: "browser-feedback-memory" });
+import { backendRequest, backendBase, clientIp } from './_lib/backend.js';
+export default async function handler(request, response) {
+  if (request.method !== 'POST') return response.status(405).json({ detail: 'Kaedah tidak dibenarkan.' });
+  try {
+    if (!backendBase()) return response.status(503).json({ detail: 'Maklum balas belum tersedia.' });
+    const result = await backendRequest('feedback', { body: request.body, ip: clientIp(request) });
+    return response.status(201).json(result);
+  } catch (error) { return response.status(error.statusCode || 503).json({ detail: error.message }); }
 }

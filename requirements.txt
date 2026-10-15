@@ -1,0 +1,2 @@
+# H200 API. Install CUDA torch separately for the host driver; vLLM uses its own environment.
+-r deploy/requirements-api.txt

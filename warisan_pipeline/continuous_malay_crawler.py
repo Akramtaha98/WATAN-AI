@@ -175,6 +175,7 @@ class StateDB:
     CREATE TABLE IF NOT EXISTS feed_health(
         name TEXT PRIMARY KEY, fails INTEGER DEFAULT 0, next_try REAL DEFAULT 0, last_ok REAL, last_error TEXT);
     CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
+    CREATE TABLE IF NOT EXISTS pending_wiki(title TEXT PRIMARY KEY, url TEXT, revid INTEGER);
     """
 
     def __init__(self, path: str):
@@ -251,6 +252,28 @@ class StateDB:
 
     def meta_set(self, k: str, v: str) -> None:
         self._q("INSERT OR REPLACE INTO meta(k,v) VALUES(?,?)", (k, v))
+
+    def enqueue_wiki(self, changes: dict, cursor: str) -> None:
+        # Commit discovery and cursor together. Processing limits and crashes leave
+        # queued revisions available next cycle, including cooldown-deferred items.
+        with self._lock, self._c:
+            self._c.execute("BEGIN IMMEDIATE")
+            try:
+                for title, change in changes.items():
+                    url = "https://ms.wikipedia.org/wiki/" + title.replace(" ", "_")
+                    self._c.execute("INSERT INTO pending_wiki VALUES(?,?,?) ON CONFLICT(title) DO UPDATE SET revid=MAX(revid,excluded.revid)",
+                                    (title, url, change["revid"]))
+                self._c.execute("INSERT OR REPLACE INTO meta VALUES('wiki_rc_cursor',?)", (cursor,))
+                self._c.commit()
+            except BaseException:
+                self._c.rollback()
+                raise
+
+    def pending_wiki(self) -> list:
+        return self._q("SELECT title,url,revid FROM pending_wiki ORDER BY revid")
+
+    def ack_wiki(self, url: str, revision: int) -> None:
+        self._q("DELETE FROM pending_wiki WHERE url=? AND revid<=?", (url, revision))
 
     def counts(self) -> dict:
         r = self._q("SELECT status, COUNT(*), COALESCE(SUM(n_chunks),0) FROM urls GROUP BY status")
@@ -378,11 +401,14 @@ class ChromaIndexer:
     def upsert(self, doc_id: str, rows: list[dict]) -> int:
         if not rows:
             return 0
-        self.col.delete(where={"doc_id": doc_id})                 # replace older version of the same document
+        old_ids = self.col.get(where={"doc_id": doc_id}, include=[])["ids"]
         texts = [r["text"] for r in rows]
         emb = self.model.encode(texts, normalize_embeddings=True, convert_to_numpy=True, batch_size=self.batch)
         self.col.upsert(ids=[r["id"] for r in rows], documents=texts,
                         embeddings=[e.tolist() for e in emb], metadatas=[r["metadata"] for r in rows])
+        stale = set(old_ids) - {r["id"] for r in rows}
+        if stale:
+            self.col.delete(ids=list(stale))
         return len(rows)
 
     def count(self) -> int:
@@ -532,6 +558,7 @@ class CrawlerDaemon:
             filtered[out.reason.split(":")[0]] += 1
             ev("Filtered", f"{out.reason} | {d.title[:60]} | {d.url}")
             self.db.mark_url(d.url, d.source_name, d.title, "rejected", out.reason, out.content_hash, item.revid)
+            self.db.ack_wiki(d.url, item.revid)
             return
         st["chunked"] += len(out.chunks)
         ev("Chunked", f"{len(out.chunks)} chunks ({sum(c['metadata']['n_tokens'] for c in out.chunks)} tokens) | {d.title[:60]}")
@@ -546,8 +573,11 @@ class CrawlerDaemon:
             except Exception:
                 log.exception("[Error] chroma upsert failed (chunks are safe in the JSONL; run --backfill-chroma later)")
                 st["chroma_errors"] += 1
+                return  # keep the queue entry; never acknowledge failed ingestion
+        self.db.set_chunk_hashes(out.doc_id, [sha1(re.sub(r"\W+", "", row["text"].lower())) for row in out.chunks])
         self.db.add_hash(out.content_hash, d.url)
         self.db.mark_url(d.url, d.source_name, d.title, "indexed", "", out.content_hash, item.revid, len(out.chunks))
+        self.db.ack_wiki(d.url, item.revid)
 
     # ---- processing (CPU, runs in a worker thread) ----------------------------------------------
     def _process(self, item: Item) -> Outcome:
@@ -586,7 +616,7 @@ class CrawlerDaemon:
             q = P.chunk_quality(d.quality, ch.text, ch.tokens, cfg.chunk_min, cfg.chunk_max)
             if q < cfg.min_chunk_quality:
                 continue
-            cid = f"{doc_id}-{i:03d}"
+            cid = f"{doc_id}-{item.revid or chash[:12]}-{i:03d}"
             hashes.append(h)
             rows.append({"id": cid, "text": ch.text, "metadata": {
                 "chunk_id": cid, "source_url": d.url, "title": d.title, "domain_category": domain,
@@ -596,7 +626,6 @@ class CrawlerDaemon:
                 "doc_id": doc_id, "revid": item.revid}})
         if not rows:
             return Outcome("rejected", "no_usable_chunks", content_hash=chash)
-        self.db.set_chunk_hashes(doc_id, hashes)
         return Outcome("indexed", doc_id=doc_id, content_hash=chash, chunks=rows)
 
     def _append_jsonl(self, rows: list[dict]) -> None:
@@ -712,17 +741,16 @@ class CrawlerDaemon:
             st["feed_errors"] += 1
             return
         self.db.feed_ok("wikipedia")
-        self.db.meta_set("wiki_rc_cursor", newest)
-        cool = w.get("cooldown_hours", 24) * 3600
+        self.db.enqueue_wiki(changes, newest)
         todo = []
-        for title, c in changes.items():
-            url = "https://ms.wikipedia.org/wiki/" + title.replace(" ", "_")
+        for title, url, revision in self.db.pending_wiki():
             row = self.db.url_row(url)
-            if row and (row["revid"] >= c["revid"] or time.time() - (row["last_scraped"] or 0) < cool):
+            if row and row["status"] in ("indexed", "rejected") and row["revid"] >= revision:
+                self.db.ack_wiki(url, revision)
                 st["skipped_seen"] += 1
                 continue
-            todo.append((title, url, c["revid"]))
-        ev("Feed", f"wikipedia: {len(changes)} changed articles >= {w.get('min_bytes', 1200)} bytes, {len(todo)} to fetch")
+            todo.append((title, url, revision))
+        ev("Feed", f"wikipedia: {len(todo)} pending revisions")
         for title, url, revid in todo[: w.get("max_per_cycle", 60)]:
             if self.stop_evt.is_set():
                 return

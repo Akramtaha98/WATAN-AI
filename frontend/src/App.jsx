@@ -32,7 +32,7 @@ import {
 import { askQuestion, getHealth, sendFeedback, translateAnswer } from "./lib/api";
 import { loadFeedbackMemory, relevantFeedback, rememberFeedback } from "./lib/feedback-memory";
 import { demoSuggestions, intentLabels, suggestions } from "./data/suggestions";
-import { loadChatHistory, removeConversation, saveChatHistory, updateConversation } from "./lib/history";
+import { HISTORY_EVENT_PREFIX, HISTORY_STORAGE_KEY, mergeChatHistory, loadChatHistory, removeConversation, saveChatHistory, updateConversation } from "./lib/history";
 import { applyTheme, resolveTheme, saveTheme } from "./lib/theme";
 
 const MAX_QUESTION_LENGTH = 2000;
@@ -137,13 +137,13 @@ function Sidebar({ open, collapsed, onClose, onToggleCollapse, onNewChat, sessio
           <div className="knowledge-icon"><Database size={18} /></div>
           <div>
             <strong>{demo ? "Dataset demonstrasi" : "Sumber dipercayai"}</strong>
-            <p>{demo ? `${health?.records || 100} QA Bahasa Melayu sintetik` : "33,320 rekod Khidmat Nasihat Bahasa DBP"}</p>
+            <p>{demo ? `${health?.records || 100} QA Bahasa Melayu sintetik` : health?.records ? `${health.records.toLocaleString()} petikan DBP` : "Sumber DBP · sedang disemak"}</p>
           </div>
         </div>
 
         <div className="sidebar-footer">
           <StatusPill health={health} />
-          <span>{demo ? "Qwen3 · Vercel AI" : "Qwen3 · BGE-M3"}</span>
+          <span>{health?.model ? `${health.model} · ${health.provider || "H200"}` : "Menyemak sambungan model…"}</span>
         </div>
       </aside>
     </>
@@ -162,7 +162,7 @@ function Welcome({ onSelect, demo }) {
       <p className="welcome-copy">
         {demo
           ? "Uji ejaan, tatabahasa dan penggunaan Bahasa Melayu dengan dataset sintetik yang dinilai oleh Qwen3."
-          : "Tanyakan tentang ejaan, istilah, tatabahasa atau penggunaan Bahasa Melayu. Setiap jawapan disemak terhadap sumber Khidmat Nasihat DBP."}
+          : "Tanyakan tentang ejaan, istilah, tatabahasa atau penggunaan Bahasa Melayu. Jawapan menggunakan rujukan yang berkaitan; semak sumber untuk pengesahan."}
       </p>
 
       <div className="suggestion-grid">
@@ -181,6 +181,10 @@ function Welcome({ onSelect, demo }) {
   );
 }
 
+function safeSourceUrl(value) {
+  try { const url = new URL(value); return ["http:", "https:"].includes(url.protocol) ? url.href : null; } catch { return null; }
+}
+
 function SourceList({ sources }) {
   const [open, setOpen] = useState(false);
   if (!sources?.length) return null;
@@ -195,7 +199,12 @@ function SourceList({ sources }) {
           {sources.map((source) => (
             <div className="source-item" key={source.index}>
               <span>{source.index}</span>
-              <p>{source.preview}</p>
+              <div>
+                {safeSourceUrl(source.url)
+                  ? <a href={safeSourceUrl(source.url)} target="_blank" rel="noopener noreferrer">{source.title || source.url}</a>
+                  : <strong>{source.title || "Rujukan tanpa pautan"}</strong>}
+                <p>{source.excerpt || source.preview}</p>
+              </div>
             </div>
           ))}
         </div>
@@ -237,8 +246,8 @@ function Feedback({ message }) {
       setRating(value);
       setShowCorrection(false);
       setFeedbackNote(value === "helpful"
-        ? "Terima kasih! Jawapan ini akan diutamakan untuk soalan yang serupa."
-        : "Pembetulan disimpan dan akan membantu jawapan yang serupa selepas ini.");
+        ? "Terima kasih! Maklum balas disimpan untuk semakan."
+        : "Pembetulan disimpan untuk semakan; model tidak dilatih secara automatik.");
     } catch {
       setFeedbackNote("Maklum balas tidak dapat disimpan. Sila cuba lagi.");
     } finally {
@@ -276,7 +285,7 @@ function Feedback({ message }) {
       {showCorrection && (
         <div className="feedback-correction">
           <strong>Apa jawapan yang lebih tepat?</strong>
-          <p>Pembetulan anda akan digunakan sebagai panduan untuk soalan yang serupa pada peranti ini.</p>
+          <p>Pembetulan dihantar untuk semakan. Maklum balas tidak mengubah model secara automatik.</p>
           <textarea
             value={correction}
             onChange={(event) => setCorrection(event.target.value.slice(0, 2000))}
@@ -376,7 +385,7 @@ function Message({ message }) {
 
 const DEEP_PROGRESS_STAGES = [
   "Memahami maksud dan bahagian soalan",
-  "Mencari enam petikan yang paling berkaitan",
+  "Mencari petikan yang berkaitan",
   "Membandingkan peraturan dan kemungkinan jawapan",
   "Menyemak ketepatan sebelum menjawab",
 ];
@@ -406,7 +415,7 @@ function ThinkingMessage({ deep }) {
                 </li>
               ))}
             </ol>
-            <small>Memaparkan langkah kerja yang selamat, bukan pemikiran dalaman model.</small>
+            <small>Gambaran proses sahaja; kemajuan ini bukan pengesahan ketepatan jawapan.</small>
           </div>
         ) : (
           <div className="thinking-card">
@@ -445,6 +454,7 @@ function Composer({ value, onChange, onSubmit, disabled, demo, deepThinking, onT
           onKeyDown={handleKeyDown}
           placeholder="Tanyakan sesuatu tentang Bahasa Melayu…"
           rows={1}
+          maxLength={MAX_QUESTION_LENGTH}
           disabled={disabled}
           aria-label="Soalan Bahasa Melayu"
         />
@@ -456,13 +466,13 @@ function Composer({ value, onChange, onSubmit, disabled, demo, deepThinking, onT
               onClick={onToggleDeepThinking}
               disabled={disabled}
               aria-pressed={deepThinking}
-              title="Gunakan Qwen3 untuk meneliti soalan dengan lebih lama dan enam rujukan"
+              title="Gunakan semakan bukti tambahan"
             >
               <Sparkles size={14} />
               <span>Fikir mendalam</span>
               <i aria-hidden="true" />
             </button>
-            <span className="composer-hint">{value.length ? `${value.length}/${MAX_QUESTION_LENGTH}` : deepThinking ? "Lebih perlahan · 6 rujukan" : "Enter untuk hantar · Shift + Enter untuk baris baharu"}</span>
+            <span className="composer-hint">{value.length ? `${value.length}/${MAX_QUESTION_LENGTH}` : deepThinking ? "Lebih perlahan · semakan tambahan" : "Enter untuk hantar · Shift + Enter untuk baris baharu"}</span>
           </div>
           <button className="composer-send" onClick={onSubmit} disabled={disabled || value.trim().length < 2} aria-label="Hantar soalan">
             <ArrowUp size={19} strokeWidth={2.4} />
@@ -480,6 +490,7 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [pendingSessionId, setPendingSessionId] = useState(null);
   const [error, setError] = useState(null);
+  const [storageError, setStorageError] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
@@ -502,8 +513,21 @@ export default function App() {
   const messages = activeSession?.messages || [];
 
   useEffect(() => {
-    saveChatHistory(chatState);
+    setStorageError(!saveChatHistory(chatState));
   }, [chatState]);
+
+  useEffect(() => {
+    const sync = (event) => {
+      if (event.key !== HISTORY_STORAGE_KEY && !event.key?.startsWith(HISTORY_EVENT_PREFIX)) return;
+      setChatState((current) => {
+        const merged = mergeChatHistory(current, loadChatHistory());
+        if (merged.activeSessionId && !merged.sessions.some((x) => x.id === merged.activeSessionId)) merged.activeSessionId = null;
+        return JSON.stringify(merged) === JSON.stringify(current) ? current : merged;
+      });
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
 
   useLayoutEffect(() => {
     applyTheme(theme);
@@ -550,7 +574,7 @@ export default function App() {
     try {
       const history = startingMessages.slice(-6).map(({ role, content }) => ({ role, content }));
       const memory = relevantFeedback(prompt);
-      const response = await askQuestion(prompt, history, undefined, forceDeepThinking ? "deep" : "auto", memory);
+      const response = await askQuestion(prompt, history, undefined, forceDeepThinking ? "deep" : "auto", [], sessionId);
       setChatState((current) => {
         const target = current.sessions.find((session) => session.id === sessionId);
         const targetMessages = target?.messages || nextMessages;
@@ -643,6 +667,7 @@ export default function App() {
           )}
         </div>
 
+        {storageError && <p role="alert">Sejarah tidak dapat disimpan pada peranti ini. Salin jawapan penting sebelum menutup halaman.</p>}
         <Composer
           value={question}
           onChange={setQuestion}

@@ -1,3 +1,4 @@
+import { backendRequest } from "./_lib/backend.js";
 import { createChatResponse } from "./_lib/chat-core.js";
 
 // Response contract v1 (same field names as the Python backend; legacy names kept for the old UI):
@@ -8,7 +9,7 @@ const BACKEND_TIMEOUT_MS = Number(process.env.RAG_TIMEOUT_MS || 50_000);
 const CONV_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 export function mapBackend(d, question, body) {
-  const raw = Array.isArray(d.sources) && d.sources.length ? d.sources : [];
+  const raw = Array.isArray(d.sources) && d.sources.length ? d.sources : (d.contexts || []);
   const sources = raw.map((x, i) => {
     const excerpt = String(x.excerpt ?? x.snippet ?? "").slice(0, 400);
     return {
@@ -43,7 +44,7 @@ export function mapBackend(d, question, body) {
     context_count: sources.length,
     // legacy fields still read by the UI
     quality_score: null, quality_label: "", quality_breakdown: null, evaluation_note: "",
-    used_hyde: false, expanded: false, question_type: d.intent || "general", thinking_mode: "direct",
+    used_hyde: false, expanded: false, question_type: d.intent || "general", thinking_mode: d.reasoning_mode === "deep" ? "thinking" : "direct",
     reasoning_depth: "standard", reasoning_requested: body?.reasoning_mode === "deep", feedback_memory_used: 0,
   };
 }
@@ -61,34 +62,16 @@ async function callRagBackend(body, clientIp = "") {
   if (CONV_ID_RE.test(String(body?.conversation_id || ""))) payload.conversation_id = body.conversation_id;
   if (Array.isArray(body?.history)) {
     payload.history = body.history.slice(-6).map((h) => ({
-      role: h?.role === "user" ? "user" : "assistant",
+      role: h?.role,
       content: String(h?.content ?? h?.text ?? "").slice(0, 700),
-    })).filter((h) => h.content.trim());
+    })).filter((h) => ["user", "assistant"].includes(h.role) && h.content.trim());
   }
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), BACKEND_TIMEOUT_MS);
-  try {
-    const r = await fetch(`${base}/api/chat`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(process.env.GATEWAY_TOKEN ? { "X-Gateway-Token": process.env.GATEWAY_TOKEN } : {}),
-        ...(clientIp ? { "X-Client-IP": clientIp } : {}),
-      },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-    });
-    if (!r.ok) throw new Error(`RAG backend HTTP ${r.status}`);
-    const d = await r.json();
-    if (!d || typeof d.answer !== "string" || !d.answer.trim()) throw new Error("RAG backend empty answer");
-    return { configured: true, result: mapBackend(d, question, body) };
-  } catch (error) {
-    if (error.statusCode) throw error;
-    console.error("RAG backend failed:", error?.message || error);
-    return { configured: true, result: null };
-  } finally {
-    clearTimeout(timer);
+  payload.reasoning_mode = body?.reasoning_mode === "deep" ? "deep" : "auto";
+  const d = await backendRequest("chat", { body: payload, ip: clientIp });
+  if (!d || typeof d.answer !== "string" || !d.answer.trim()) {
+    throw Object.assign(new Error("Perkhidmatan belum tersedia."), { statusCode: 503 });
   }
+  return { configured: true, result: mapBackend(d, question, body) };
 }
 
 const windows = new Map();
@@ -115,6 +98,7 @@ export default async function handler(request, response) {
       // Never silently answer from the synthetic demo dataset when the real backend is configured but down.
       return response.status(503).json({ detail: "Perkhidmatan Warisan sedang tidak tersedia. Sila cuba lagi sebentar." });
     }
+    if (process.env.DEMO_MODE !== "1") return response.status(503).json({ detail: "Backend belum dikonfigurasi." });
     const oidcToken = request.headers["x-vercel-oidc-token"];
     const demo = await createChatResponse(request.body, { token: oidcToken });
     return response.status(200).json({ api_version: "1", cached: false, retrieval_method: "demo-fixtures",

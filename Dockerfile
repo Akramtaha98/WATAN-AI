@@ -29,10 +29,12 @@ RUN apt-get update \
 RUN pip install --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple \
     torch==2.8.0 "typing_extensions==4.12.2"
 
+COPY deploy/requirements-api.txt /app/deploy/requirements-api.txt
 COPY requirements.txt /app/requirements.txt
 RUN pip install -r /app/requirements.txt
 
-COPY app /app
+COPY api /app/api
+COPY warisan_pipeline /app/warisan_pipeline
 COPY --from=frontend-build /frontend/dist /app/frontend_dist
 
 RUN mkdir -p /app/data/chroma_db /app/data_eval

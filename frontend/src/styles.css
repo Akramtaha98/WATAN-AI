@@ -516,3 +516,6 @@ button:focus-visible, textarea:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+.source-item a { color: var(--accent, #26766f); overflow-wrap: anywhere; text-decoration: underline; }
+.source-item > div { min-width: 0; }

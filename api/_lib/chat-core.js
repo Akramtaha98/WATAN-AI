@@ -234,12 +234,7 @@ export async function createTranslationResponse(body, options = {}) {
 
   const useOpenRouter = Boolean(env.OPENROUTER_API_KEY);
   const token = env.OPENROUTER_API_KEY || options.token || env.AI_GATEWAY_API_KEY || env.VERCEL_OIDC_TOKEN;
-  if (!token) return {
-    translation: translateMalayLocally(text),
-    model: "local-rule-based",
-    provider: "local-translation-fallback",
-    fallback_used: true,
-  };
+  if (!token) throw Object.assign(new Error("Terjemahan belum tersedia. Sila cuba lagi sebentar."), { statusCode: 503 });
   const model = useOpenRouter ? env.QWEN_MODEL || DEFAULT_FREE_MODEL : env.QWEN_GATEWAY_MODEL || DEFAULT_MODEL;
   const provider = useOpenRouter
     ? {
@@ -272,12 +267,7 @@ export async function createTranslationResponse(body, options = {}) {
 
     return { translation, model, provider: provider.name, fallback_used: false };
   } catch {
-    return {
-      translation: translateMalayLocally(text),
-      model: "local-rule-based",
-      provider: "local-translation-fallback",
-      fallback_used: true,
-    };
+    throw Object.assign(new Error("Terjemahan belum tersedia. Sila cuba lagi sebentar."), { statusCode: 503 });
   }
 }
 
