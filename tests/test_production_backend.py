@@ -198,3 +198,20 @@ def test_only_the_trusted_dbp_collection_may_use_archive_provenance():
     hits,_,_,_=asyncio.run(svc._retrieve_dbp('Adakah urus setia dieja sebagai satu perkataan?',np.array([1.,0.])))
     assert len(hits)==1 and hits[0].reference_type=='archive_lookup'
     assert hits[0].id=='real-id' and 'keyword=urus+setia' in hits[0].url
+
+
+def test_archive_reply_cannot_turn_a_quoted_wrong_question_into_a_new_rule():
+    # Even an over-permissive checker must not expose the model's invented rule.
+    svc = service(Model(['{"supported":true,"source_ids":["archive"]}']))
+    context = Hit('archive', 'Soalan: Adakah keurussetiaan dieja terpisah?\nJawapan: - Urus setia dieja terpisah; bentuk terbitan ialah keurussetiaan.',
+                  'dense', .8, 'Arkib DBP', 'https://prpm.dbp.gov.my/Cari1?keyword=urus+setia', 'archive_lookup').public()
+    result = asyncio.run(svc._validate_generated('Bagaimana ejaannya?', Generated('Keurussetiaan dieja terpisah.', 'm', 'dbp_dense', [context]), Intent.DBP_GRAMMAR_FLOW))
+    assert '> Urus setia dieja terpisah; bentuk terbitan ialah keurussetiaan.' in result.answer
+    assert 'Keurussetiaan dieja terpisah.' not in result.answer
+    assert 'Soalan:' not in result.answer
+
+
+def test_function_word_comparisons_use_authoritative_grammar_retrieval():
+    from api.main import route_intent
+    assert route_intent('Apakah beza penggunaan dari dengan daripada?') is Intent.DBP_GRAMMAR_FLOW
+    assert route_intent('Bilakah persidangan berlangsung pada tahun ini?') is Intent.GENERAL_KNOW_FLOW

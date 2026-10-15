@@ -106,7 +106,7 @@ NOT_FOUND = "Berdasarkan rujukan DBP yang sedia ada, tiada maklumat khusus menge
 # ════════════════════════════════════════════════════════════════════════════
 # 1. Settings
 # ════════════════════════════════════════════════════════════════════════════
-PROMPT_VERSION = "2026-10-16.grounded-v4"     # bump whenever a prompt, router rule or post-processing step changes answers
+PROMPT_VERSION = "2026-10-16.grounded-v5"     # bump whenever a prompt, router rule or post-processing step changes answers
 
 
 @dataclass(frozen=True)
@@ -364,6 +364,9 @@ _PURE_GRAMMAR_RE = _phrase_re(_PURE_GRAMMAR)
 
 
 def route_intent(query: str) -> Intent:
+    function_words = {"dari", "daripada", "pada", "kepada", "antara", "di", "dalam", "oleh", "untuk", "dengan", "sejak", "semenjak"}
+    if len(set(tokenize(query)) & function_words) >= 2 and re.search(r"\b(penggunaan|guna|beza|perbezaan|atau|betul)\b", query, re.I):
+        return Intent.DBP_GRAMMAR_FLOW
     if re.search(r"\b(dieja|mengeja|ejaan|tatabahasa|peribahasa|imbuhan|awalan|akhiran|frasa|kata (?:pemeri|sendi|majmuk))\b", query, re.I):
         return Intent.DBP_GRAMMAR_FLOW
     if reviewed_rules(query) and (re.search(r"\b(eja\w*|beza|perbezaan|ayat|betul\w*|terpisah|rapat|jarak|pemeri|tatabahasa)\b", query, re.I) or is_short_comparison(query)):
@@ -1959,6 +1962,20 @@ class RagService:
                             break
                     hits = [Hit(c["id"], c.get("snippet", ""), c.get("kind", ""), c.get("score", 0),
                                 c.get("title", ""), c["url"]) for c in supported]
+                    # The model checker missed a contradictory explanation of derived
+                    # compound forms in live testing. For legacy archive evidence,
+                    # display only the recorded official replies, not new paraphrases.
+                    if all(c.get("reference_type") == "archive_lookup" for c in supported):
+                        excerpts = []
+                        for c in supported:
+                            parts = re.split(r"\bJawapan\s*:\s*(?:-\s*)?", c.get("snippet", ""), maxsplit=1, flags=re.I)
+                            if len(parts) != 2 or not parts[1].strip():
+                                return dataclasses.replace(g, answer=NOT_FOUND, contexts=[], cacheable=False, insufficient=True)
+                            text = parts[1].strip()
+                            if text not in excerpts:
+                                excerpts.append(text)
+                        answer = "Petikan jawapan daripada arkib DBP:\n\n" + "\n\n".join(
+                            "> " + text.replace("\n", "\n> ") for text in excerpts)
                     if self.indexer and g.retrieval_source == "live_web_search" and not _TIME_SENSITIVE_RE.search(q):
                         self.indexer.schedule_web(q, [WebResult(c.get("title", ""), c["url"], c.get("snippet", "")) for c in supported])
                     return dataclasses.replace(g, answer=set_citation(answer, hits), contexts=supported)
