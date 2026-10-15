@@ -1662,7 +1662,7 @@ def ensure_citation(answer: str, hits: list[Hit]) -> str:
         if h.kind == "web":
             ref = h.url
         elif h.kind == "rule":          # only topical rules reach this point (see _retrieve_dbp)
-            ref = _rule_label(h)
+            ref = h.url or h.title or _rule_label(h)
         elif h.kind in ("dense", "hybrid"):
             ref = h.url or h.title
         else:
@@ -1864,7 +1864,7 @@ class RagService:
     # -- one flow -------------------------------------------------------
     async def _generate(self, intent: Intent, q: str, q_emb: np.ndarray, mode: Optional[str] = None) -> Generated:
         s = self.s
-        dbp_system = DBP_PROMPTS.get(mode or s.dbp_prompt_mode, DBP_SYSTEM_COMPACT)
+        dbp_system = DBP_PROMPTS.get(mode or s.dbp_prompt_mode, DBP_SYSTEM_COMPACT) + "\nJawab setiap bahagian. Untuk perbandingan ejaan, nyatakan bentuk rapat atau terpisah dan alasannya secara jelas. Jangan beri takrif berulang seperti ditulis bermaksud ditulis."
         unsupported = False                                   # answered without grounding -> never cached
         if intent is Intent.DBP_GRAMMAR_FLOW:
             hits, src, max_dense, strong = await self._retrieve_dbp(q, q_emb)
@@ -2174,7 +2174,8 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
             models, vllm_ok = await svc.llm.models(), True
         except Exception:
             models, vllm_ok = [], False
-        ready = vllm_ok and s.dbp_model in models and svc.dbp_dense is not None
+        ready = (vllm_ok and s.dbp_model in models and s.general_model in models and svc.dbp_dense is not None
+                 and svc.dbp_dense.count() > 0 and bool(s.gateway_token))
         return JSONResponse(status_code=200 if ready else 503, content={
                 "status": "ready" if ready else "degraded", "api_version": "1", "vllm": vllm_ok, "models": models,
                 "model": s.dbp_model, "collection": s.dbp_collection,

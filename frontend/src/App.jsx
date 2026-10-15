@@ -349,7 +349,7 @@ function Message({ message }) {
                 {message.meta.fallbackUsed ? <Database size={13} /> : message.meta.thinkingMode === "thinking" ? <Sparkles size={13} /> : <Zap size={13} />}
                 {message.meta.fallbackUsed ? "Jawapan dataset" : message.meta.thinkingMode === "thinking" ? "Penaakulan mendalam" : "Jawapan langsung"}
               </span>
-              {message.meta.topScore !== null && <span>Skor {message.meta.topScore.toFixed(2)}</span>}
+              {message.meta.topScore !== null && <span title="Padanan petikan, bukan kebarangkalian jawapan betul">Padanan sumber {message.meta.topScore.toFixed(2)}</span>}
               {message.meta.qualityScore !== null && (
                 <span className="quality-badge" title={`${message.meta.qualityLabel}. ${qualityTitle}. ${message.meta.evaluationNote}`}>
                   <Gauge size={13} /> Kualiti {message.meta.fallbackUsed ? "dataset" : "Qwen3"} {message.meta.qualityScore}/100
@@ -551,7 +551,12 @@ export default function App() {
   }, [deepThinking]);
 
   useEffect(() => {
-    getHealth().then(setHealth).catch(() => setHealth({ status: "degraded" }));
+    let live = true;
+    const refresh = () => getHealth().then((value) => { if (live) setHealth(value); })
+      .catch(() => { if (live) setHealth((old) => ({ ...old, status: "degraded" })); });
+    refresh();
+    const timer = window.setInterval(refresh, 30_000);
+    return () => { live = false; window.clearInterval(timer); };
   }, []);
 
   useEffect(() => {

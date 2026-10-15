@@ -7,6 +7,12 @@ private_env="${WARISAN_ENV:-$HOME/.warisan.env}"
 set -a
 source "$private_env"
 set +a
+if [[ -z "${TAVILY_API_KEY:-}" && -f "$HOME/.tavily_key" ]]; then
+  export TAVILY_API_KEY="$(cat "$HOME/.tavily_key")"
+fi
+if [[ -z "${ADMIN_TOKEN:-}" && -f "$HOME/.admin_token" ]]; then
+  export ADMIN_TOKEN="$(cat "$HOME/.admin_token")"
+fi
 : "${GATEWAY_TOKEN:?Gateway secret must be configured privately}"
 : "${VLLM_API_KEY:?Model secret must be configured privately}"
 export CHROMA_PERSIST_DIR="${CHROMA_PERSIST_DIR:-$original_root/data/chroma_db}"

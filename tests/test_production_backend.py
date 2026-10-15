@@ -136,3 +136,30 @@ def test_wikipedia_queue_survives_reopen_and_only_acks_completed_revision(tmp_pa
     db.ack_wiki('https://ms.wikipedia.org/wiki/Article', 7)
     assert len(db.pending_wiki()) == 1
     db.close()
+
+
+def test_jsonl_offset_and_old_version_are_preserved_until_replacement_succeeds(tmp_path):
+    from api.main import KnowledgeIndexer
+    class Col:
+        ok = True
+        name = 'staging'
+        def __init__(self): self.fail = True; self.deleted = []
+        def upsert(self, *_):
+            if self.fail: raise RuntimeError('storage unavailable')
+        def get(self, **_): return {'ids':['old-chunk','new-chunk']}
+        def delete(self, ids): self.deleted += ids
+    class Embeddings:
+        async def aencode_many(self, _): return np.array([[1., 0.]])
+    row={'id':'new-chunk','text':'Replacement evidence','metadata':{'doc_id':'document'},
+         'document_end':True,'document_ids':['new-chunk']}
+    path=tmp_path/'rows.jsonl'; path.write_text(json.dumps(row)+'\n')
+    settings=Settings(live_jsonl_path=str(path), live_offset_path=str(tmp_path/'offset'))
+    col=Col(); indexer=KnowledgeIndexer(settings,Embeddings(),col)
+    try: asyncio.run(indexer.ingest_once())
+    except RuntimeError: pass
+    else: raise AssertionError('expected failed storage')
+    assert indexer._offset == 0 and not col.deleted
+    col.fail=False
+    assert asyncio.run(indexer.ingest_once()) == 1
+    assert col.deleted == ['old-chunk']
+    assert int((tmp_path/'offset').read_text()) == path.stat().st_size

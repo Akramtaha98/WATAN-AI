@@ -11,7 +11,7 @@ const CONV_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 export function mapBackend(d, question, body) {
   const raw = Array.isArray(d.sources) && d.sources.length ? d.sources : (d.contexts || []);
   const sources = raw.map((x, i) => {
-    const excerpt = String(x.excerpt ?? x.snippet ?? "").slice(0, 400);
+    const excerpt = String(x.excerpt ?? x.snippet ?? "").slice(0, 1200);
     return {
       index: x.index ?? i + 1,
       title: String(x.title || ""),
@@ -58,7 +58,7 @@ async function callRagBackend(body, clientIp = "") {
     e.statusCode = 422;
     throw e;
   }
-  const payload = { question };
+  const payload = { question, use_cache: body?.use_cache !== false };
   if (CONV_ID_RE.test(String(body?.conversation_id || ""))) payload.conversation_id = body.conversation_id;
   if (Array.isArray(body?.history)) {
     payload.history = body.history.slice(-6).map((h) => ({
