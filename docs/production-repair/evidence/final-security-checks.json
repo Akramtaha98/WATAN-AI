@@ -1,0 +1,5 @@
+{
+  "direct_api_without_token": 401,
+  "loopback_model_without_token": 401,
+  "checked_after_watchdog_recovery": true
+}

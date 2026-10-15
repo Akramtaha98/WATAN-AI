@@ -1,0 +1,5 @@
+Command: ANONYMIZED_TELEMETRY=False /private/tmp/wantan-prod-venv/bin/python scripts/verify_crawler_storage.py
+Exit: 0
+Chroma: 1.5.9; Python: 3.13 (local isolated environment)
+CRAWLER_STORAGE_RECOVERY_OK: real Chroma replacement/failure/replay and SQLite retry persistence
+Native H200 execution still pending terminal access; full live feeds/NLP not exercised.

@@ -11,9 +11,9 @@
     ],
     "cwd": "/Users/akramtaha/Work/Project/Warisan/tmp/wantan-production-repair",
     "exit": 0,
-    "expected": "16 passed",
+    "expected": "18 passed",
     "matched": true,
-    "sha256": "7a5b127a3e09f189cc5fabcec1f6828477c70f7b266aa0603c860426f737cc8c",
+    "sha256": "a0f135f57d88f3fa831bca615babdea6492982dad74cb182dff41f4873bdd51e",
     "bytes": 635
   },
   {
