@@ -32,7 +32,7 @@ The protected frontend preview and active H200 backend now preserve archive prov
 | Gateway suite | 20 passed | Includes explicit legacy/demo tests; deployed production proxy is separately exercised |
 | Interface suite | 19 passed | Includes stale-tab merge/delete regression |
 | Frontend build and repository checks | Passed | No GPU/container build |
-| GitHub production and repository workflows | Passed at `af328c7` | Later documentation-only updates have their own checks |
+| GitHub production and repository workflows | Passed at `6ec37b0`, including real Chroma/SQLite recovery | CI run 38803097010 completed successfully |
 | Final protected preview health and browser | HTTP 200, `warisan3`, DBP collection, 24,480 records; kerjasama answer displayed correctly | Backend now confirmed `af328c7`; evidence/archive-final-ui.png |
 | Direct unauthenticated API request | HTTP 401 | Not a comprehensive security audit |
 | Live bounded batch, two requests concurrently | Six chat cases behaved as expected; blank input 422; feedback 201 | Not a capacity benchmark |
