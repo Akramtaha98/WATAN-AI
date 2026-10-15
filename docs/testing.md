@@ -37,3 +37,5 @@ Independently verify grammar, spelling, citations, context isolation, refusals, 
 Dataset-tool CLI smoke checks require `httpx`, BeautifulSoup and other research dependencies. The local host used for this reorganization lacks these modules, so GPU/research execution was not claimed. All tracked Python sources were parsed without importing them.
 
 The existing frontend lockfile was unchanged. Its install/audit reported a high-severity transitive `source-map-js` advisory; dependency remediation remains separate from this documentation/layout change.
+
+Deployment shell entry points now live in `scripts/deployment/`. Check their syntax with `bash -n scripts/deployment/*.sh`. The Python deployment test reads the updated script path with the same assertions.

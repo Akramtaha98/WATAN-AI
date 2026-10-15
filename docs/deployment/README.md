@@ -14,4 +14,4 @@ Run commands from the repository root unless a guide explicitly says otherwise.
 
 `.env.example` belongs to the older deployment configuration. It is not a complete template for every environment. Inspect the relevant component settings and keep real credentials outside Git.
 
-Deployment and shell filenames remain at the root so existing paths and external commands are not silently changed by this reorganization. Review configuration before running a script: deployment tools can overwrite local environment files or start/stop services.
+Docker/Compose/Vercel configuration stays at the root. Shell tools now live in `scripts/deployment/` and resolve the repository root automatically. Update external commands to their new paths. Review configuration before running a script: deployment tools can overwrite local environment files or start/stop services.

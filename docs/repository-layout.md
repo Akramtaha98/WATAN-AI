@@ -1,6 +1,6 @@
 # Repository layout and migration
 
-This reorganization separates research utilities, documentation, notebooks and adapter metadata. Runtime namespaces `api/`, `app/`, `frontend/`, `warisan_pipeline/`, dataset locations and root deployment entry points are retained.
+This reorganization separates research utilities, documentation, notebooks and adapter metadata. Runtime namespaces `api/`, `app/`, `frontend/`, `warisan_pipeline/`, dataset locations and root Docker/Compose/Vercel configuration are retained. Deployment shell tools are grouped under `scripts/deployment/`.
 
 ## Updated paths
 
@@ -40,6 +40,20 @@ The dataset builder and scraper remain siblings to preserve the existing import.
 
 The v3 metadata directory moved under `models/`; update external paths that refer to that directory. The repository does not contain inference weights and this move does not relocate separately provisioned H200 models.
 
-The root `README_DEPLOY.md` remains a navigation stub for existing links. Earlier AMD instructions now live under `docs/deployment/` with their dependency and backend limitations stated at the top. Historical NVIDIA snapshots are reference-only.
+The old root deployment navigation stub is archived as `docs/deployment/legacy-entrypoint.md`. Earlier AMD instructions now live under `docs/deployment/` with their dependency and backend limitations stated at the top. Historical NVIDIA snapshots are reference-only.
 
 Generated runtime logs should stay outside Git. The previously tracked crawler output is preserved as a historical artifact, while new `*.out`/log files are ignored. Existing research fixtures in `warisan_pipeline/` and `datasets/` remain where their workflows expect them.
+
+- `deploy.sh` → `scripts/deployment/deploy.sh`.
+
+- `server-check.sh` → `scripts/deployment/server-check.sh`.
+
+- `smoke-test.sh` → `scripts/deployment/smoke-test.sh`.
+
+- `docker-compose.sample.yml` → `docs/deployment/examples/docker-compose.sample.yml`.
+
+- `CONTRIBUTING.md` → `.github/CONTRIBUTING.md`.
+
+- `SECURITY.md` → `.github/SECURITY.md`.
+
+Use `./scripts/deployment/deploy.sh check` for the older AMD preflight and `./scripts/deployment/smoke-test.sh` for the existing smoke checks. These scripts find the repository root regardless of the current working directory. For the sample Compose override, apply it after the root file: `docker compose -f docker-compose.yml -f docs/deployment/examples/docker-compose.sample.yml config`. Relative mounts are resolved from the first/root Compose file.

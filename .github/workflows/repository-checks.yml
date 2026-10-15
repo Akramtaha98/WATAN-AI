@@ -19,6 +19,8 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm --prefix frontend ci
+      - name: Validate deployment shell syntax
+        run: bash -n scripts/deployment/*.sh
       - run: npm run verify:repository
       - run: npm run verify
       - uses: actions/setup-python@v5

@@ -43,7 +43,7 @@ visit(root);
 const moves = JSON.parse(readFileSync(path.join(root, 'docs/reference/file-moves.json'), 'utf8'));
 for (const [previous, current] of Object.entries(moves)) {
   assert.ok(existsSync(path.join(root, current)), `moved destination absent: ${current}`);
-  if (previous !== 'README_DEPLOY.md') assert.ok(!existsSync(path.join(root, previous)), `obsolete path remains: ${previous}`);
+  assert.ok(!existsSync(path.join(root, previous)), `obsolete path remains: ${previous}`);
 }
 assert.ok(statSync(path.join(root, 'models/qwen_dbp_v3/adapter')).isDirectory());
 for (const file of ['scripts/datasets/build_dbp_dataset.py', 'scripts/datasets/scrape_dbp.py']) {

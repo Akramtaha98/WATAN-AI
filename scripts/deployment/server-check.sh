@@ -4,9 +4,10 @@
 # Run this before deploying to an unfamiliar server, and paste the output to
 # faculty IT if anything looks wrong.
 #
-# For a deployment-specific preflight, use:  ./deploy.sh check
+# For a deployment-specific preflight, use:  ./scripts/deployment/deploy.sh check
 
 set -u
+cd "$(dirname "$0")/../.."
 
 echo "=== OS ==="
 grep -E '^(NAME|VERSION)=' /etc/os-release || true

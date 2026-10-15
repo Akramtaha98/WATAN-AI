@@ -18,5 +18,11 @@
   "README_DEPLOY.md.bak-nvidia": "docs/legacy/deployment/nvidia-deployment.md",
   "docker-compose.yml.bak-nvidia": "docs/legacy/deployment/docker-compose.nvidia.yml",
   "server-check.sh.bak-nvidia": "docs/legacy/deployment/server-check.nvidia.sh",
-  "warisan_pipeline/crawler.out": "docs/legacy/artifacts/crawler.out"
+  "warisan_pipeline/crawler.out": "docs/legacy/artifacts/crawler.out",
+  "deploy.sh": "scripts/deployment/deploy.sh",
+  "server-check.sh": "scripts/deployment/server-check.sh",
+  "smoke-test.sh": "scripts/deployment/smoke-test.sh",
+  "docker-compose.sample.yml": "docs/deployment/examples/docker-compose.sample.yml",
+  "CONTRIBUTING.md": ".github/CONTRIBUTING.md",
+  "SECURITY.md": ".github/SECURITY.md"
 }

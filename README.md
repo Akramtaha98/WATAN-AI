@@ -11,7 +11,7 @@ A research platform for DBP-first retrieval, Qwen3 adaptation, and conversationa
 ![Node](https://img.shields.io/badge/Node.js-22-417E38?logo=nodedotjs&logoColor=white)
 ![Status](https://img.shields.io/badge/Status-research_%26_integration-D8AF62)
 
-[Get started](#get-started) · [Architecture](docs/architecture.md) · [Deployment](docs/deployment/README.md) · [Contribute](CONTRIBUTING.md)
+[Get started](#get-started) · [Architecture](docs/architecture.md) · [Deployment](docs/deployment/README.md) · [Contribute](.github/CONTRIBUTING.md)
 
 </div>
 
@@ -112,6 +112,7 @@ WANTAN-AI/
 │   ├── datasets/         # DBP scraping and dataset generation
 │   ├── training/         # Unsloth training and adapter merging
 │   ├── evaluation/       # Local model evaluation utilities
+│   ├── deployment/       # Deployment, server survey and smoke checks
 │   ├── inference/        # Direct model-server query utility
 │   └── maintenance/      # Explicit, potentially mutating maintenance tools
 ├── datasets/             # Source, scraped, generated, and training data
@@ -122,7 +123,7 @@ WANTAN-AI/
 └── .github/              # Contribution templates and repository checks
 ```
 
-Docker, Compose, Vercel configuration and deployment shell entry points remain at the root. [Migration notes](docs/repository-layout.md) list the moved files and updated commands.
+Docker, Compose and Vercel configuration remain at the root. Deployment shell tools are grouped under `scripts/deployment/`. [Migration notes](docs/repository-layout.md) list the moved files and updated commands.
 
 ## Data and model artifacts
 
@@ -137,6 +138,6 @@ Validate answer correctness and citations with human-reviewed examples. Confirm 
 
 ## Contributing and security
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) for development and pull-request guidance. Report vulnerabilities privately using [SECURITY.md](SECURITY.md); never paste credentials into issues, notebooks, or logs.
+Read [CONTRIBUTING.md](.github/CONTRIBUTING.md) for development and pull-request guidance. Report vulnerabilities privately using [SECURITY.md](.github/SECURITY.md); never paste credentials into issues, notebooks, or logs.
 
 No repository-wide software license has been declared. Confirm permissions with the maintainers before redistributing code or data. Dependency, model, and source-data terms apply separately.

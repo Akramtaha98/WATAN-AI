@@ -14,6 +14,7 @@ Run these commands from the **repository root**. Their existing data paths are r
 | `evaluation/eval_test.py` | Small sample against a model server on localhost:8091 |
 | `inference/ask.py` | Direct model-server question, bypassing the RAG API |
 | `maintenance/patch_phase5.py` | Historical source-rewriting tool; inspect its target and diff before running |
+| `deployment/` | Older AMD deployment, server inspection and smoke-check entry points; resolve the repository root automatically |
 | `evaluate-live.mjs` | Website QA evaluation; may make paid/external provider requests |
 | `verify-repository.mjs` | Offline documentation, layout and deployment-reference checks |
 

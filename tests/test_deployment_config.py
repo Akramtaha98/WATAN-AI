@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class DeploymentConfigurationTests(unittest.TestCase):
     def test_qwen3_model_is_consistent_across_deployment_files(self):
         env_example = (ROOT / ".env.example").read_text(encoding="utf-8")
-        deploy = (ROOT / "deploy.sh").read_text(encoding="utf-8")
+        deploy = (ROOT / "scripts" / "deployment" / "deploy.sh").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         for content in (env_example, deploy):
             self.assertIn("LMSTUDIO_MODEL=Qwen/Qwen3-8B", content)

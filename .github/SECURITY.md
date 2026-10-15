@@ -6,4 +6,4 @@ Include the affected component, a minimal reproduction using synthetic data, imp
 
 If a credential is exposed, revoke/rotate it at the provider. Removing it from the current file does not revoke access or remove it from Git history. Coordinate any history rewrite with the repository owner.
 
-No security support window or production-readiness guarantee is declared. See [release acceptance](docs/production-readiness.md) for verification work.
+No security support window or production-readiness guarantee is declared. See [release acceptance](../docs/production-readiness.md) for verification work.
