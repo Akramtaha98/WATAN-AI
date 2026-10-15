@@ -8,7 +8,7 @@ One command. No separate filter step. Two output files only:
     <out>.rejected    -- rejected examples with reasons, for your own review
 
 Usage:
-    python generate_filtered_dataset.py \
+    python scripts/datasets/generate_filtered_dataset.py \
         --export ../export/dbp_khidmatnasihat_clean_atomic.csv \
         --base_url http://127.0.0.1:8091/v1 \
         --model qwen2.5-32b-instruct \

@@ -11,3 +11,9 @@ data_eval/*.csv
 docs
 tests
 *.bak-*
+
+# Offline research and historical artifacts
+/models
+/notebooks
+/datasets
+/warisan_pipeline

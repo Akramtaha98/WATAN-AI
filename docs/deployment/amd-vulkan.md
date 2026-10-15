@@ -1,3 +1,5 @@
+> **Historical AMD deployment:** this guide describes the older `app/` + llama.cpp/Vulkan path, not the H200 DBP-first engine. The current repository does not include the root `requirements.txt` required by its Dockerfile; restore and verify that dependency set before using these build instructions. Run commands below from the repository root. See [deployment options](README.md).
+
 # DBP Bahasa Melayu Advisory Chatbot — Deployment Guide
 
 **AMD / GMKtec edition (Radeon iGPU, Vulkan backend).** No LM Studio, no ROCm, no CUDA.
@@ -10,7 +12,7 @@ On a machine that already has Docker:
 
 ```bash
 cd DBP_Chatbot_Deploy
-./deploy.sh
+./scripts/deployment/deploy.sh
 ```
 
 That is the whole deployment. The script detects this machine's GPU group IDs,
@@ -19,11 +21,11 @@ knowledge base, and prints the URL. It is safe to re-run at any time.
 
 | Command | What it does |
 |---|---|
-| `./deploy.sh` | Full deploy. Re-runnable. |
-| `./deploy.sh check` | Preflight only — changes nothing. Run this first on an unfamiliar machine. |
-| `./deploy.sh status` | Show container status |
-| `./deploy.sh logs` | Follow logs |
-| `./deploy.sh stop` | Stop **only this project** |
+| `./scripts/deployment/deploy.sh` | Full deploy. Re-runnable. |
+| `./scripts/deployment/deploy.sh check` | Preflight only — changes nothing. Run this first on an unfamiliar machine. |
+| `./scripts/deployment/deploy.sh status` | Show container status |
+| `./scripts/deployment/deploy.sh logs` | Follow logs |
+| `./scripts/deployment/deploy.sh stop` | Stop **only this project** |
 
 ---
 
@@ -76,11 +78,11 @@ No monitor is required. Vulkan compute works headless through `/dev/dri/renderD*
    A common mistake after unzipping is one extra level (`data/chroma_db/chroma_db/…`).
 3. Run the preflight:
    ```bash
-   ./deploy.sh check
+   ./scripts/deployment/deploy.sh check
    ```
 4. Deploy:
    ```bash
-   ./deploy.sh
+   ./scripts/deployment/deploy.sh
    ```
 
 ### Do not carry `.env` between machines
@@ -194,12 +196,12 @@ before considering the deployment good.
 | Symptom | Meaning | Action |
 |---|---|---|
 | `/dev/dri` or `/dev/kfd` missing | `amdgpu` driver not active | Ask faculty IT. **Do not install ROCm** or a custom kernel. |
-| `--list-devices` shows only `llvmpipe` | GPU not reachable from Docker | Check `RENDER_GID`/`VIDEO_GID` in `.env`; re-run `./deploy.sh` |
+| `--list-devices` shows only `llvmpipe` | GPU not reachable from Docker | Check `RENDER_GID`/`VIDEO_GID` in `.env`; re-run `./scripts/deployment/deploy.sh` |
 | `--list-devices` shows nothing | Device passthrough failed | Check `devices:` / `group_add:` in `docker-compose.yml` |
 | Answers are very slow | Running on CPU fallback | Run the `--list-devices` check above |
 | Chroma count is not 33,320 | Wrong data folder mounted | Fix the mount path. Do **not** re-index. |
 | Port already in use | Another faculty app holds it | `deploy.sh` picks the next free port automatically |
-| Chatbot cannot reach the LLM | LLM still loading, or network issue | `./deploy.sh logs`, then the `/v1/models` check above |
+| Chatbot cannot reach the LLM | LLM still loading, or network issue | `./scripts/deployment/deploy.sh logs`, then the `/v1/models` check above |
 | `pip check` reports conflicts | Dependency skew | See the torch section above |
 
 ### Never run these on a shared server
@@ -212,7 +214,7 @@ They would destroy other faculty applications on the same machine. To remove **o
 this project:
 
 ```bash
-./deploy.sh stop          # equivalent to: docker compose -p dbp-chatbot down
+./scripts/deployment/deploy.sh stop          # equivalent to: docker compose -p dbp-chatbot down
 ```
 
 Avoid `down -v` unless you intend to delete the cached Qwen3 model.
@@ -263,7 +265,7 @@ llama.cpp port unpublished, and confirm firewall changes with faculty IT.
 
 | File | Purpose |
 |---|---|
-| `deploy.sh` | One-command deployment. Start here. |
+| `scripts/deployment/deploy.sh` | One-command deployment. Start here. |
 | `docker-compose.yml` | Two-service definition (`llm`, `chatbot`) |
 | `Dockerfile` | Chatbot image. **torch is pinned here, not in requirements.txt** |
 | `requirements.txt` | Python deps. Deliberately contains no `torch` line |
@@ -276,4 +278,4 @@ llama.cpp port unpublished, and confirm firewall changes with faculty IT.
 | `app/scripts/phase5_generation.py` | Prompting and generation against llama.cpp |
 | `app/verify_chroma.py` | Knowledge base integrity check |
 | `data/chroma_db/` | The 33,320-document knowledge base |
-| `*.bak-nvidia` | Superseded NVIDIA/LM Studio-era files, kept for reference |
+| `docs/legacy/deployment/` | Superseded NVIDIA/LM Studio-era snapshots, kept for reference |

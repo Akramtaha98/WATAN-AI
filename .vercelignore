@@ -14,3 +14,9 @@ app/*.py
 requirements.txt
 *.bak-*
 *.sqlite3
+
+# Offline research and historical artifacts
+/models
+/notebooks
+/datasets
+/warisan_pipeline

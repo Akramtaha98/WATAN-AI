@@ -1,16 +1,13 @@
-# Superseded guides
+# Historical deployment material
 
-These are the original faculty deployment PDFs, kept as a record of how the
-project was first deployed. **They are no longer accurate — follow
-`README_DEPLOY.md` in the repository root instead.**
+These PDFs and snapshots document earlier deployments. They are retained for provenance, not as current H200 instructions. Start with the [deployment overview](../deployment/README.md).
 
-Known errors in these PDFs:
+| Location | Contents |
+|---|---|
+| This folder's PDFs | Original faculty deployment guides |
+| `deployment/` | Earlier NVIDIA environment, Compose, deployment and server-check snapshots |
+| `artifacts/crawler.out` | Previously tracked crawler run output; historical evidence only |
 
-- `Faculty_Shared_Docker_Deployment_BEGINNER.pdf` describes the NVIDIA / RTX 5090 /
-  LM Studio architecture, which was entirely replaced by AMD / llama.cpp / Vulkan.
-- Both PDFs' **Checkpoint G** tells you to grep the `llm` logs for
-  `ggml_vulkan: Found 1 Vulkan devices`. Recent llama.cpp builds no longer print
-  that banner, so following this reports a GPU failure on a working machine.
-  Use `llama-server --list-devices` instead.
-- They state the GPU appears as `RADV GFX1151`. Current Mesa reports this chip as
-  `RADV STRIX_HALO`.
+The snapshots are not active environment files and contain machine-specific assumptions. Do not execute archived shell or Compose files as part of current deployment. Use fresh configuration and keep credentials outside Git.
+
+The PDFs contain outdated GPU names and log-string checks. Their deployment advice can disagree with both the newer AMD/Vulkan path and the H200/vLLM engine. For the older AMD procedure, read the limitations in the [archived AMD guide](../deployment/amd-vulkan.md).

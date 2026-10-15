@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Fast project smoke test.
 #
-#   ./smoke-test.sh          source, configuration and regression checks
-#   ./smoke-test.sh --live   also query the deployed ChromaDB + Qwen3 pipeline
+#   ./scripts/deployment/smoke-test.sh          source, configuration and regression checks
+#   ./scripts/deployment/smoke-test.sh --live   also query the deployed ChromaDB + Qwen3 pipeline
 
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/../.."
 
 mode="${1:-offline}"
 if [ "$mode" != "offline" ] && [ "$mode" != "--live" ]; then
-  echo "Usage: ./smoke-test.sh [--live]" >&2
+  echo "Usage: ./scripts/deployment/smoke-test.sh [--live]" >&2
   exit 2
 fi
 
@@ -17,7 +17,7 @@ echo "[1/6] Checking Python source"
 python3 -m compileall -q app tests
 
 echo "[2/6] Checking deployment script"
-bash -n deploy.sh
+bash -n scripts/deployment/deploy.sh
 
 echo "[3/6] Verifying the React application"
 npm --prefix frontend run verify
@@ -44,11 +44,11 @@ if [ "$mode" = "--live" ]; then
 
   echo "[live 2/4] Checking running containers"
   docker inspect -f '{{.State.Running}}' dbp-llm | grep -qx true || {
-    echo "LIVE SMOKE FAILED: dbp-llm is not running. Run ./deploy.sh first." >&2
+    echo "LIVE SMOKE FAILED: dbp-llm is not running. Run ./scripts/deployment/deploy.sh first." >&2
     exit 1
   }
   docker inspect -f '{{.State.Running}}' dbp-chatbot | grep -qx true || {
-    echo "LIVE SMOKE FAILED: dbp-chatbot is not running. Run ./deploy.sh first." >&2
+    echo "LIVE SMOKE FAILED: dbp-chatbot is not running. Run ./scripts/deployment/deploy.sh first." >&2
     exit 1
   }
 

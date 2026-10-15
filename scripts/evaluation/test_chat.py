@@ -2,8 +2,8 @@
 Runs held-out examples (RAG style: reference context + question) and prints
 model answer next to the reference answer. Optionally ask your own question.
 
-  python test_chat.py --adapter_dir qwen_dbp/adapter --test_file test_data.jsonl --n 5
-  python test_chat.py --adapter_dir qwen_dbp/adapter --question "Betulkan ayat: ..." --context "[Rujukan 1] ..."
+  python scripts/evaluation/test_chat.py --adapter_dir qwen_dbp/adapter --test_file test_data.jsonl --n 5
+  python scripts/evaluation/test_chat.py --adapter_dir qwen_dbp/adapter --question "Betulkan ayat: ..." --context "[Rujukan 1] ..."
 """
 import argparse, json
 from unsloth import FastLanguageModel

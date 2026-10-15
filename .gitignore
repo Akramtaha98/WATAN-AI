@@ -35,7 +35,6 @@ gen.log
 vllm.log
 start.txt
 *.rejected
-__pycache__/
 cloudflared
 *.log
 .ipynb_checkpoints/
@@ -43,7 +42,6 @@ qwen_dbp/
 unsloth_compiled_cache/
 *.safetensors
 *.gguf
-*.rejected
 probe.html
 datasets/scraped/raw_dbp.jsonl
 qwen_dbp_v1_3k/
@@ -51,38 +49,27 @@ qwen_dbp_v2/
 merged_v2/
 llama.cpp/
 chroma_db/
-*.gguf
 merge.log
 train_v2.log
 nohup.out
 datasets/scraped/cot_cache.jsonl
 *.bak
-*.bak
 
 data/
-*.log
-.env
 *.key
 .tavily_key
 .admin_token
-__pycache__/
 *.bak*
 *.v2bak
 
-data/
-*.log
-.env
-*.key
-.tavily_key
-.admin_token
-__pycache__/
-*.bak*
-*.v2bak
-*.safetensors
-*.gguf
 *.bin
 *.pt
-*.zip
-chroma_db/
 baseline.json
 node_modules/
+
+# Research and runtime output
+*.out
+/logs/
+/.venv/
+.env.*
+!.env.example

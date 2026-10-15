@@ -84,7 +84,7 @@ class FakeModel:
 class SampleChromaBuilderTests(unittest.TestCase):
     def test_compose_override_mounts_only_the_sample_read_only(self):
         root = Path(__file__).resolve().parents[1]
-        compose = (root / "docker-compose.sample.yml").read_text(encoding="utf-8")
+        compose = (root / "docs" / "deployment" / "examples" / "docker-compose.sample.yml").read_text(encoding="utf-8")
         dockerignore = (root / ".dockerignore").read_text(encoding="utf-8")
         self.assertIn("CHROMA_COLLECTION_NAME: dbp_malay_qa_sample", compose)
         self.assertIn("./data/sample_chroma_db:/app/data/chroma_db:ro", compose)
