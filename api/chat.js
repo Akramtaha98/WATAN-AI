@@ -11,6 +11,7 @@ const BACKEND_TIMEOUT_MS = Number(process.env.RAG_TIMEOUT_MS || 50_000);
 const CONV_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 export function mapBackend(d, question, body) {
+  const imageAnswer = d.intent === "IMAGE_UNDERSTANDING" || d.retrieval_source === "user_image";
   const raw = Array.isArray(d.sources) && d.sources.length ? d.sources : (d.contexts || []);
   const sources = raw.map((x, i) => {
     const excerpt = String(x.excerpt ?? x.snippet ?? "").slice(0, 1200);
@@ -29,7 +30,7 @@ export function mapBackend(d, question, body) {
   });
   return {
     api_version: "1",
-    answer_mode: "research", search_performed: sources.length > 0 || !["", "none"].includes(d.retrieval_method || d.retrieval_source || ""),
+    answer_mode: imageAnswer ? "image" : "research", search_performed: !imageAnswer && (sources.length > 0 || !["", "none"].includes(d.retrieval_method || d.retrieval_source || "")),
     answer: d.answer,
     question,
     conversation_id: d.conversation_id || (CONV_ID_RE.test(String(body?.conversation_id || "")) ? body.conversation_id : null),

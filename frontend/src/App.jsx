@@ -348,10 +348,10 @@ function Message({ message }) {
         {assistant && message.meta && (
           <>
             <div className="answer-meta">
-              <span><BookMarked size={14} /> {message.meta.answerMode === "direct" ? "Tanpa carian" : !message.meta.searchPerformed ? "Makluman" : message.meta.insufficientContext ? "Bukti tidak mencukupi" : "Carian bersumber"}</span>
+              <span><BookMarked size={14} /> {message.meta.answerMode === "image" ? "Analisis imej" : message.meta.answerMode === "direct" ? "Tanpa carian" : !message.meta.searchPerformed ? "Makluman" : message.meta.insufficientContext ? "Bukti tidak mencukupi" : "Carian bersumber"}</span>
               <span className={message.meta.fallbackUsed ? "fallback-badge" : message.meta.thinkingMode === "thinking" ? "reasoning-badge" : "direct-badge"}>
                 {message.meta.fallbackUsed ? <Database size={13} /> : message.meta.thinkingMode === "thinking" ? <Sparkles size={13} /> : <Zap size={13} />}
-                {message.meta.answerMode === "direct" ? "Jawapan langsung" : message.meta.thinkingMode === "thinking" ? "Semakan mendalam" : "Semakan rujukan"}
+                {message.meta.answerMode === "image" ? "Berdasarkan lampiran" : message.meta.answerMode === "direct" ? "Jawapan langsung" : message.meta.thinkingMode === "thinking" ? "Semakan mendalam" : "Semakan rujukan"}
               </span>
               {message.meta.topScore !== null && <span title="Padanan petikan, bukan kebarangkalian jawapan betul">Padanan sumber {message.meta.topScore.toFixed(2)}</span>}
               {message.meta.qualityScore !== null && (

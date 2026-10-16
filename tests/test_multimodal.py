@@ -97,6 +97,21 @@ def test_vision_checker_rejects_unsupported_answer():
     asyncio.run(go())
 
 
+@pytest.mark.parametrize('answer',['Tidak ada yuran keahlian yang disebutkan.',
+                                  'The fee is not specified in the notice.',
+                                  'الرسوم غير مذكورة في الإعلان.'])
+def test_verified_absence_is_marked_insufficient_even_if_model_flag_is_false(answer):
+    replies=iter([json.dumps({'answer':answer,'insufficient_context':False}),'{"supported":true}'])
+    def handler(_):return httpx.Response(200,json={'choices':[{'finish_reason':'stop','message':{'content':next(replies)}}]})
+    async def go():
+        c=VisionClient('http://local/v1','vision',transport=httpx.MockTransport(handler))
+        try:
+            output,insufficient=await c.analyze('What fee is stated?',image_url())
+            assert output==answer and insufficient
+        finally:await c.aclose()
+    asyncio.run(go())
+
+
 def test_image_handler_authenticated_isolated_from_rag_and_not_stored(tmp_path):
     s=Settings(gateway_token='test',web_search_enabled=False,cache_path='',rules_path='',kg_path='',live_jsonl_path='',feedback_path=str(tmp_path/'f.db'))
     app=create_app(s,embedder=Embed(),llm=Model(),dbp_dense=Retriever(),general=types.SimpleNamespace(ok=False))

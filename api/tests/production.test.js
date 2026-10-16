@@ -25,3 +25,11 @@ test('gateway exposes real model, sources, cache and deep-mode identity', () => 
   assert.equal(result.model,'warisan3'); assert.equal(result.thinking_mode,'thinking');
   assert.equal(result.sources[0].title,'DBP'); assert.equal(result.cached,true);
 });
+
+test('image answers are labelled as image analysis without claiming web search', () => {
+  const result=mapBackend({answer:'Kad pelajar.',intent:'IMAGE_UNDERSTANDING',retrieval_source:'user_image',model_used:'watan-vision'},'Question',{});
+  assert.equal(result.answer_mode,'image');
+  assert.equal(result.search_performed,false);
+  assert.equal(result.model,'watan-vision');
+  assert.deepEqual(result.sources,[]);
+});

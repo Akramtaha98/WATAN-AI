@@ -1,6 +1,6 @@
 # Website vision activation
 
-The prepared build is `2026-10-17.multimodal-ui-2`. Transfer its Git bundle over SSH, fetch the release branch from that bundle, then extract and run `deploy/activate_vision.sh REVISION` from the exact release commit. This avoids the stale H200 GitHub credential helper.
+The prepared build is `2026-10-17.multimodal-ui-3`. Transfer its Git bundle over SSH, fetch the release branch from that bundle, then extract and run `deploy/activate_vision.sh REVISION` from the exact release commit. This avoids the stale H200 GitHub credential helper.
 
 The script requires a clean candidate checkout and reachable private vision model. It targets only missing Pillow/BeautifulSoup application dependencies, copies the existing private configuration to a mode-600 backup, and appends vision settings using the server-side key file. It never prints credentials. The tested API updater checks out the target, runs regression tests, restarts only the API and checks the new process/build. This is a brief API interruption, not a zero-downtime rollout.
 

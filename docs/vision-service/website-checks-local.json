@@ -5,7 +5,7 @@
   "exit": 0,
   "expect": "WEBSITE_LOCAL_CHECKS_OK",
   "matched": true,
-  "output_sha256": "50ba3445203c85c93dd04ee331e50fa3e99af3079de7f798971c48bdc129fb1e",
-  "output_bytes": 12587,
+  "output_sha256": "109f1eede85c22fab9ab4c2358b28b1e2a4cb85628b2a646a523be55e10879e8",
+  "output_bytes": 12804,
   "path_sha256": "4c7356b7369fb13276b6c46cd8dbb4dfaaeea14dd8c9e73b65b0a806ba31c98f"
 }
