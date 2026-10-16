@@ -1,0 +1,4 @@
+integration	Run npm run test:api	2026-10-16T08:56:16.6668159Z # pass 20
+integration	Run npm --prefix frontend run verify	2026-10-16T08:56:17.2363880Z # pass 19
+integration	Run python -m pytest -q tests/test_production_backend.py tests/test_deployment_config.py tests/test_connection_monitor.py	2026-10-16T08:56:31.3332518Z 31 passed, 1 warning in 0.95s
+integration	Run ANONYMIZED_TELEMETRY=False python scripts/verify_crawler_storage.py	2026-10-16T08:56:53.0236660Z CRAWLER_STORAGE_RECOVERY_OK: real Chroma replacement/failure/replay and SQLite retry persistence
