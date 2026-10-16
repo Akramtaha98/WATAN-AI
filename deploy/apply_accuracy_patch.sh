@@ -62,8 +62,13 @@ if kill -0 "$api_pid" 2>/dev/null; then
 fi
 WARISAN_ROOT="$candidate" WARISAN_ENV="$private_env" bash deploy/warisan_ctl.sh start api
 "$python" - <<'PY'
-import json, urllib.request
-from api.main import PROMPT_VERSION
+import ast, json, urllib.request
+from pathlib import Path
+# Read the version without importing the app in this unauthenticated probe process.
+module=ast.parse(Path('api/main.py').read_text())
+PROMPT_VERSION=next(ast.literal_eval(node.value) for node in module.body
+                    if isinstance(node, ast.Assign)
+                    and any(isinstance(t, ast.Name) and t.id=='PROMPT_VERSION' for t in node.targets))
 with urllib.request.urlopen('http://127.0.0.1:8501/api/health',timeout=10) as response:
     health=json.load(response)
 assert health['status']=='ready' and health['model']=='warisan3', health

@@ -8,5 +8,5 @@ OWNS: api/**, tests/**, docs/accuracy-guards/**
   CHECK: npm run verify && npm run verify:repository
   EXPECT: /Repository documentation, migration and deployment references verified/
   EVIDENCE: Explicit local execution exited zero; 23 gateway and 23 frontend checks plus build passed; repository verification succeeded.
-- [ ] G3: H200 API activates without model/tunnel changes and live original failures pass through the current preview.
-  EVIDENCE: User confirmed remote 2242abe; computer input intermittent. Pinned API-only helper and exact user command prepared. Awaiting native output before any claim of activation or live verification.
+- [x] G3: H200 API activates without model/tunnel changes and live original failures pass through the current preview.
+  EVIDENCE: User executed corrected helper: native 48 tests passed and API ready on 9a61a9e / grounded-v6. Existing preview passed six targeted live cases; browser shows the exact clarification, no links. Actual unauthenticated backend request rejected HTTP 401. API-only helper preserved model/tunnel configuration; see REPORT.md and evidence/.
