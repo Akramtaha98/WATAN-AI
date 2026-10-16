@@ -66,6 +66,12 @@ async function callRagBackend(body, clientIp = "") {
   if (body?.image != null && (typeof body.image !== "string" || body.image.length > 2_800_000 || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(body.image))) {
     throw Object.assign(new Error("Gunakan imej JPEG, PNG atau WebP di bawah 2 MB."), { statusCode: 422 });
   }
+  if (body?.image != null) {
+    const health = await backendRequest("health");
+    if (health?.capabilities?.vision !== true) {
+      throw Object.assign(new Error("Analisis imej belum tersedia pada pelayan."), {statusCode:503});
+    }
+  }
   const payload = { ...(body?.image != null ? {image:body.image} : {}), question, use_cache: body?.use_cache !== false };
   if (CONV_ID_RE.test(String(body?.conversation_id || ""))) payload.conversation_id = body.conversation_id;
   if (Array.isArray(body?.history)) {

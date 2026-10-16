@@ -23,3 +23,17 @@ test('image transport uses authenticated bounded-upload marker',async()=>{
     assert.equal(o.headers['X-Image-Upload'],'1');assert.equal(o.headers['X-Gateway-Token'],'test');return {ok:true,json:async()=>({answer:'ok'})};
   }});} finally {for(const k of ['RAG_BACKEND_URL','GATEWAY_TOKEN']) if(before[k]===undefined)delete process.env[k];else process.env[k]=before[k];}
 });
+
+test('image requests cannot silently degrade to text on an older backend',async()=>{
+  const {default:handler}=await import('../chat.js');
+  const original={...process.env};const originalFetch=globalThis.fetch;const urls=[];
+  process.env.RAG_BACKEND_URL='https://example.test';process.env.GATEWAY_TOKEN='test';
+  globalThis.fetch=async(url)=>{urls.push(url);return {ok:true,json:async()=>({status:'ready',capabilities:{vision:false}})};};
+  try {
+    const result={statusCode:0,status(x){this.statusCode=x;return this;},json(x){this.payload=x;return this;}};
+    await handler({method:'POST',headers:{'x-forwarded-for':'image-off-test'},body:{question:'Apakah fungsi tanda soal?',image:'data:image/png;base64,AAAA'}},result);
+    assert.equal(result.statusCode,503);assert.ok(!result.payload.answer);assert.equal(urls.length,1);assert.ok(urls[0].endsWith('/api/health'));
+  } finally {
+    globalThis.fetch=originalFetch;for(const k of ['RAG_BACKEND_URL','GATEWAY_TOKEN']) if(original[k]===undefined)delete process.env[k];else process.env[k]=original[k];
+  }
+});
