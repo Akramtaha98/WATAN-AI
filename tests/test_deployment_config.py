@@ -1,40 +1,26 @@
 from pathlib import Path
-import unittest
-
 
 ROOT = Path(__file__).resolve().parents[1]
 
+def test_container_runs_the_current_root_api():
+    docker = (ROOT/'Dockerfile').read_text()
+    assert 'COPY api /app/api' in docker
+    assert 'COPY app /app' not in docker
+    assert 'api.main:app' in docker
+    assert '/warisan_pipeline\n' not in (ROOT/'.dockerignore').read_text()
+    requirements = (ROOT/'requirements.txt').read_text()
+    assert '-r deploy/requirements-api.txt' in requirements
+    assert (ROOT/'deploy/requirements-api.txt').exists()
 
-class DeploymentConfigurationTests(unittest.TestCase):
-    def test_qwen3_model_is_consistent_across_deployment_files(self):
-        env_example = (ROOT / ".env.example").read_text(encoding="utf-8")
-        deploy = (ROOT / "scripts" / "deployment" / "deploy.sh").read_text(encoding="utf-8")
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        for content in (env_example, deploy):
-            self.assertIn("LMSTUDIO_MODEL=Qwen/Qwen3-8B", content)
-            self.assertIn("LLAMA_HF_REPO=Qwen/Qwen3-8B-GGUF:Q5_K_M", content)
-            self.assertIn("RAG_K_SMALL=15", content)
-            self.assertIn("RAG_K_LARGE=40", content)
-            self.assertIn("RAG_FINAL_N=6", content)
-        self.assertIn("Qwen3 8B (Q5_K_M GGUF)", readme)
+def test_production_compose_keeps_model_private_and_requires_secrets():
+    compose = (ROOT/'docker-compose.yml').read_text()
+    assert '127.0.0.1:8501:8501' in compose
+    assert 'GATEWAY_TOKEN:?' in compose
+    assert 'VLLM_API_KEY:?' in compose
+    assert '/models/qwen_dbp_v3/adapter' in compose
 
-    def test_llama_context_window_supports_multi_chunk_reasoning(self):
-        compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
-        self.assertIn("--ctx-size 8192", compose)
-
-    def test_container_builds_react_and_serves_it_with_fastapi(self):
-        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
-        requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("FROM node:22-alpine AS frontend-build", dockerfile)
-        self.assertIn("/frontend/dist /app/frontend_dist", dockerfile)
-        self.assertIn('CMD ["uvicorn", "api.main:app"', dockerfile)
-        self.assertIn("fastapi==", requirements)
-        self.assertIn("uvicorn[standard]==", requirements)
-        self.assertNotIn("streamlit==", requirements.lower())
-        self.assertIn("React", readme)
-        self.assertIn("FastAPI", readme)
-
-
-if __name__ == "__main__":
-    unittest.main()
+def test_native_manager_does_not_kill_unrelated_gpu_workers():
+    manager = (ROOT/'deploy/warisan_ctl.sh').read_text()
+    assert "pkill -u" not in manager
+    assert 'export REQUIRE_GATEWAY_TOKEN=true' in manager
+    assert 'export WEB_AUTO_INDEX=false' in manager

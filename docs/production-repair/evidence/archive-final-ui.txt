@@ -1,0 +1,3 @@
+Browser tab: 5, Title: "Warisan · Pembantu Bahasa Melayu", URL: "https://warisanproject-4drw4o8cd-akramtaha98s-projects.vercel.app/".
+There has been no change in the accessibility tree.
+The focused UI element is 105 button (expanded) 3 petikan rujukan, Secondary Actions: Collapse

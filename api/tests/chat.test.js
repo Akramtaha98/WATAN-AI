@@ -264,18 +264,7 @@ test("Qwen translates a Malay answer into English without exposing reasoning", a
   assert.doesNotMatch(result.translation, /think|private/i);
 });
 
-test("translation falls back locally when Qwen is unavailable", async () => {
-  const fetcher = async () => ({
-    ok: false,
-    status: 429,
-    json: async () => ({ error: { message: "Provider returned error" } }),
-  });
-  const result = await createTranslationResponse(
-    { text: "Tanda soal diletakkan pada akhir ayat tanya langsung. Contohnya, 'Bilakah mesyuarat itu akan bermula?'" },
-    { fetcher, env: { OPENROUTER_API_KEY: "free-test-key" } },
-  );
-  assert.equal(result.fallback_used, true);
-  assert.equal(result.provider, "local-translation-fallback");
-  assert.match(result.translation, /question mark is placed at the end of a direct question/i);
-  assert.match(result.translation, /When will the meeting begin\?/i);
+test("translation reports unavailable rather than returning word substitutions", async () => {
+  await assert.rejects(createTranslationResponse({text: "Tanda soal diletakkan pada akhir ayat."},
+    {env: {}}), error => error.statusCode === 503);
 });

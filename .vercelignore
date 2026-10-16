@@ -14,9 +14,13 @@ app/*.py
 requirements.txt
 *.bak-*
 *.sqlite3
-
-# Offline research and historical artifacts
+# H200-only backend and offline research assets
+api/*.py
+/deploy
+/warisan_pipeline
+/datasets
+/qwen_dbp_v3
 /models
 /notebooks
-/datasets
-/warisan_pipeline
+*.ipynb
+

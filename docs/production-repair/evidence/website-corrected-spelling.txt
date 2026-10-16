@@ -1,0 +1,66 @@
+- complementary:
+  - generic "Warisan DBP":
+    - generic: Warisan
+    - generic: Pembantu Bahasa Melayu
+  - button "Runtuhkan panel sisi":
+  - button "Perbualan baharu":
+    - generic: Perbualan baharu
+  - generic: Sejarah perbualan
+  - generic: "1"
+  - button "Semak ejaan 'keretapi', 'tanggung jawab' dan… 03:43 PG · 2 mesej":
+    - strong: Semak ejaan 'keretapi', 'tanggung jawab' dan…
+    - generic: 03:43 PG · 2 mesej
+  - button "Padam Semak ejaan 'keretapi', 'tanggung jawab' dan…":
+  - strong: Sumber dipercayai
+  - paragraph: 24,480 petikan DBP
+  - generic "Semua sistem tersedia":
+    - generic: Sedia
+  - generic: warisan3 · H200 · vLLM
+- main:
+  - generic: Semak ejaan 'keretapi', 'tanggung jawab' dan…
+  - generic: Jawapan berasaskan sumber DBP
+  - generic "Semua sistem tersedia":
+    - generic: Sedia
+  - button "Gunakan mod cerah" [pressed]:
+  - button "Chat baharu":
+    - text: Chat baharu
+  - article:
+    - generic: Anda
+    - paragraph: Semak ejaan 'keretapi', 'tanggung jawab' dan 'di tulis'. Beri bentuk yang betul dan alasan ringkas untuk ketiga-tiganya.
+  - article:
+    - generic: Warisan
+    - paragraph: Ejaan yang betul ialah kereta api, tanggungjawab dan ditulis.
+    - list:
+      - listitem: Kereta api ialah kata nama am yang dieja dua perkataan. Nama khas yang telah digazetkan boleh mengekalkan ejaan berdaftarnya; contohnya Keretapi Tanah Melayu.
+      - listitem: Tanggungjawab ialah kata majmuk yang telah mantap dan dieja satu perkataan. Bukan semua kata majmuk dieja rapat.
+      - listitem: "Awalan pasif di- dirangkaikan dengan kata kerja: ditulis, dimakan, dibuat. Kata sendi di yang menunjukkan tempat ditulis terpisah: di sekolah, di rumah, di bawah. 'Di tulis' salah; 'ditulis' betul."
+    - paragraph: "Rujukan: Rumus reviewed-0 (Awalan di- dan kata sendi di); Rumus reviewed-1 (Kata majmuk kereta api); Rumus reviewed-2 (Kata majmuk mantap)"
+    - text: Khidmat bahasa
+    - text: Jawapan langsung
+    - button "3 petikan rujukan" [expanded] [active]:
+      - text: 3 petikan rujukan
+    - generic: "1"
+    - link "Awalan di- dan kata sendi di":
+      - /url: https://prpm.dbp.gov.my/Cari1?d=175768&keyword=dilabel
+    - paragraph: "Awalan pasif di- dirangkaikan dengan kata kerja: ditulis, dimakan, dibuat. Kata sendi di yang menunjukkan tempat ditulis terpisah: di sekolah, di rumah, di bawah. 'Di tulis' salah; 'ditulis' betul."
+    - generic: "2"
+    - link "Kata majmuk kereta api":
+      - /url: https://prpm.dbp.gov.my/Cari1?d=175768&keyword=kereta+api
+    - paragraph: Kata nama am kereta api dieja sebagai dua perkataan. Nama khas yang telah digazetkan boleh mengekalkan ejaan berdaftarnya; contohnya Keretapi Tanah Melayu.
+    - generic: "3"
+    - link "Kata majmuk mantap":
+      - /url: https://prpm.dbp.gov.my/Cari1?d=175768&keyword=bertanggungjawab+1+
+    - paragraph: Tanggungjawab ialah kata majmuk yang telah mantap dan dieja satu perkataan. Bukan semua kata majmuk dieja rapat.
+    - button "Translate to English":
+      - text: Translate to English
+    - button "Salin jawapan":
+    - generic: Berguna?
+    - button "Jawapan berguna":
+    - button "Jawapan tidak berguna":
+  - textbox "Soalan Bahasa Melayu":
+    - /placeholder: Tanyakan sesuatu tentang Bahasa Melayu…
+  - button "Fikir mendalam":
+    - generic: Fikir mendalam
+  - generic: Enter untuk hantar · Shift + Enter untuk baris baharu
+  - button "Hantar soalan" [disabled]:
+  - paragraph: Jawapan dijana berdasarkan sumber DBP. Sila sahkan maklumat penting.

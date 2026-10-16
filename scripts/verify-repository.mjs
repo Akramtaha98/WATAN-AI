@@ -53,7 +53,7 @@ const vercel = JSON.parse(readFileSync(path.join(root, 'vercel.json'), 'utf8'));
 assert.equal(vercel.outputDirectory, 'frontend/dist');
 for (const entry of Object.keys(vercel.functions)) assert.ok(existsSync(path.join(root, entry)), `Vercel entry absent: ${entry}`);
 const docker = readFileSync(path.join(root, 'Dockerfile'), 'utf8');
-assert.match(docker, /COPY app \/app/);
+assert.match(docker, /COPY api \/app\/api/);
 assert.ok(existsSync(path.join(root, 'app/api/main.py')));
 // Follow the actual JS retrieval import; do not merely assert that app/ exists.
 const retrieval = readFileSync(path.join(root, 'api/_lib/retrieval.js'), 'utf8');

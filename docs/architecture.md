@@ -1,5 +1,7 @@
 # Architecture and execution paths
 
+> October 16 update: see [production repair operations](production-repair/OPERATIONS.md) and [current acceptance gates](production-repair/GATES.md). The root requirements file and H200 deployment path have been added; older limitations below describe the earlier audit.
+
 ## Website
 
 `frontend/` is a React/Vite client. Local development proxies `/api` to port 8501. On Vercel, the root `api/*.js` functions handle chat, health, feedback and translation. Their retrieval module uses the synthetic sample data under `app/sample_data/`; keep that dependency available when packaging the website.

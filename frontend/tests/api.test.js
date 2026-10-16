@@ -96,3 +96,12 @@ test("feedback sends the selected rating", async () => {
   assert.equal(body.rating, "helpful");
   assert.equal(body.correction, "");
 });
+
+test("direct and researched answers preserve honest search metadata", () => {
+  const direct = normalizeChatResponse({ answer:"Ringkas",answer_mode:"direct",search_performed:false,sources:[] });
+  assert.equal(direct.answerMode,"direct");
+  assert.equal(direct.searchPerformed,false);
+  const research = normalizeChatResponse({answer:"Disokong",answer_mode:"research",search_performed:true});
+  assert.equal(research.answerMode,"research");
+  assert.equal(research.searchPerformed,true);
+});

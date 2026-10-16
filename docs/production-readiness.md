@@ -1,5 +1,7 @@
 # Release acceptance checklist
 
+> October 16 update: see [production repair operations](production-repair/OPERATIONS.md) and [current acceptance gates](production-repair/GATES.md). The root requirements file and H200 deployment path have been added; older limitations below describe the earlier audit.
+
 This is a checklist of required verification, not a claim that the work is complete. Run against the actual deployment and save evidence.
 
 - [ ] A single intended backend/model/adapter is selected and survives a server restart.

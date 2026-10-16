@@ -21,22 +21,22 @@ A research platform for DBP-first retrieval, Qwen3 adaptation, and conversationa
 
 WANTAN AI brings Malay language references, retrieval, and language models into one research workspace for the WaRiSAN Melayu project. Its conversational assistant lets users ask about spelling, grammar, and usage, while the system retrieves material to support an explanation.
 
-The repository includes a React interface, Vercel JavaScript functions, an H200-oriented FastAPI RAG engine, data collection tools, and Qwen3 LoRA training experiments. These are **distinct execution paths**, not a single interchangeable backend.
+The repository includes a React interface, Vercel JavaScript functions, an H200-oriented FastAPI RAG engine, data collection tools, and Qwen3 LoRA training experiments. The release candidate connects the Vercel gateway to the authenticated H200 engine; older demo and AMD paths are retained for research.
 
-> **Project status:** research and integration. A working interface or passing unit test does not establish production readiness, linguistic accuracy, or DBP endorsement. Verify the active model, evidence, security, and recovery behavior before release.
+> **Project status:** release candidate under evaluation. See the [repair record and launch gates](docs/production-repair/PLAN.md). A working interface or passing unit test does not establish production readiness, linguistic accuracy, or DBP endorsement. Verify the active model, evidence, security, and recovery behavior before release.
 
 ## Inside the project
 
 | Area | What it does | Entry point |
 |---|---|---|
 | Chat interface | Malay conversations, browser history, source previews, feedback, themes, and an English translation action | [frontend/](frontend/) |
-| Website functions | Same-origin chat, health, translation, and feedback endpoints; provider configuration and a synthetic QA fallback | [api/](api/) |
+| Website functions | Same-origin chat, health, translation, and feedback endpoints; authenticated H200 transport, with an explicitly selected research demo | [api/](api/) |
 | DBP-first engine | Intent routing, dense/rule/KG retrieval, caching, model generation, and web fallback | [api/main.py](api/main.py) |
 | Knowledge pipeline | Crawl, clean, chunk, deduplicate, and prepare reference material | [warisan_pipeline/](warisan_pipeline/) |
 | Dataset tools | Scraping and synthetic training-data preparation | [scripts/datasets/](scripts/datasets/) |
 | Model research | Qwen3 adaptation, adapter merging, and evaluation utilities | [scripts/](scripts/README.md), [models/](models/README.md) |
 
-English translation, generated explanations, and user feedback require validation. Browser feedback is not automatic model retraining. Jawi conversion is not guaranteed by this repository.
+English translation, generated explanations, and user feedback require validation. Feedback is stored for human review and does not automatically retrain the model. Jawi conversion is explicitly unsupported until validated.
 
 ## Architecture
 
@@ -54,7 +54,7 @@ flowchart LR
     Crawl[Knowledge pipeline] --> Evidence
 ```
 
-The diagram shows available paths, not a promise that the Vercel functions currently proxy to H200. Confirm the deployment configuration; see [architecture and boundaries](docs/architecture.md).
+Set server-only `RAG_BACKEND_URL` and `GATEWAY_TOKEN` for the H200 path. The gateway fails closed on backend errors. See [operations and rollback](docs/production-repair/OPERATIONS.md).
 
 ## Get started
 
@@ -88,7 +88,7 @@ npm --prefix frontend run build
 python3 -m unittest discover -s tests
 ```
 
-The Python deployment test currently exposes a pre-existing missing root `requirements.txt`. See the [verification notes](docs/testing.md) for the exact scope and limitation. GPU training and live model tests are separate from these local checks.
+The root `requirements.txt` now includes the H200 API dependency list. Run `python -m pytest tests/test_production_backend.py tests/test_deployment_config.py` for the new backend regression checks. See [verification notes](docs/testing.md). GPU training and live model tests are separate from these local checks.
 
 ### 4. Choose an execution path
 
@@ -96,7 +96,7 @@ The Python deployment test currently exposes a pre-existing missing root `requir
 |---|---|---|
 | Vercel | Website and JavaScript API deployment using the root `vercel.json` | [Vercel setup](docs/deployment/vercel.md) |
 | H200 + vLLM | DBP-first engine and model research in a prepared GPU environment | [H200 setup](docs/deployment/h200.md) |
-| AMD + Vulkan | Earlier React/FastAPI container with **Qwen3 8B (Q5_K_M GGUF)** | [Historical AMD guide](docs/deployment/amd-vulkan.md) |
+| AMD + Vulkan | Archived research path with **Qwen3 8B (Q5_K_M GGUF)** | [Historical AMD guide](docs/deployment/amd-vulkan.md) |
 
 The existing Dockerfile copies `app/`, not the newer root `api/main.py`. Its dependency file is also missing from this checkout. Treat it as the older deployment path, not a ready-made H200 container.
 
@@ -141,3 +141,9 @@ Validate answer correctness and citations with human-reviewed examples. Confirm 
 Read [CONTRIBUTING.md](.github/CONTRIBUTING.md) for development and pull-request guidance. Report vulnerabilities privately using [SECURITY.md](.github/SECURITY.md); never paste credentials into issues, notebooks, or logs.
 
 No repository-wide software license has been declared. Confirm permissions with the maintainers before redistributing code or data. Dependency, model, and source-data terms apply separately.
+
+## Production candidate
+
+The current Dockerfile and root Compose configuration target the root H200 API. The archived AMD Compose file is `docs/legacy/compose.amd.yml`. Native deployment uses `deploy/warisan_ctl.sh` and the private [environment template](deploy/env.example). Actual model weights and reference collections are provisioned separately.
+
+The candidate adds post-generation evidence checks, safe cache persistence, durable crawler queues, real source links and conflict-safe browser history. Model verification is not independent proof of linguistic accuracy. Public launch still requires stable hosting, provider credential rotation, a reviewed benchmark, capacity/outage tests and off-host recovery validation. See [candidate operations](docs/production-repair/OPERATIONS.md).

@@ -5,8 +5,9 @@ Run commands from the repository root unless a guide explicitly says otherwise.
 | Environment | Entry point | State |
 |---|---|---|
 | Vercel website | Root `vercel.json`, `api/*.js`, `frontend/` | Build configuration is present; provider credentials/configuration are external. |
-| H200 research engine | `uvicorn api.main:app` | Requires a prepared Python/GPU environment, data stores and a model server. No reproducible full API dependency lock is provided here. |
-| AMD/Vulkan container | Root Dockerfile and `docker-compose.yml` | Historical path uses `app/`; root `requirements.txt` is missing. |
+| H200 research engine | `uvicorn api.main:app` | Requires a prepared Python/GPU environment, data stores and a model server. API dependency ranges and native service manager are provided under deploy/; freeze the tested host environment. |
+| H200 container | Root Dockerfile and `docker-compose.yml` | Root API; requires tested vLLM image digest and model/data provisioning. |
+| Archived AMD/Vulkan | `docs/legacy/compose.amd.yml` | Historical reference; not the current production entry point. |
 
 - [Vercel website](vercel.md)
 - [H200 engine](h200.md)

@@ -6,10 +6,36 @@ async function parseResponse(response) {
   return payload;
 }
 
+function normalizeSource(x, i) {
+  const excerpt = String(x?.excerpt ?? x?.preview ?? x?.snippet ?? "");
+  return {
+    index: x?.index ?? i + 1,
+    title: String(x?.title || ""),
+    referenceType: String(x?.reference_type || "direct"),
+    recordId: String(x?.record_id || ""),
+    url: String(x?.url || ""),
+    excerpt,
+    kind: String(x?.kind || x?.category || ""),
+    score: typeof x?.score === "number" ? x.score : null,
+    preview: excerpt,             // kept for components that still read these names
+    category: String(x?.kind || x?.category || ""),
+  };
+}
+
 export function normalizeChatResponse(payload) {
   return {
     answer: String(payload?.answer || "").trim(),
+    answerMode: payload?.answer_mode === "direct" ? "direct" : "research",
+    searchPerformed: payload?.search_performed !== false,
     question: String(payload?.question || "").trim(),
+    apiVersion: String(payload?.api_version || ""),
+    conversationId: payload?.conversation_id || null,
+    cached: Boolean(payload?.cached),
+    cacheSimilarity: typeof payload?.cache_similarity === "number" ? payload.cache_similarity : null,
+    retrievalMethod: payload?.retrieval_method || "",
+    insufficientContext: Boolean(payload?.insufficient_context),
+    intent: payload?.intent || "",
+    responseTimeMs: typeof payload?.response_time_ms === "number" ? payload.response_time_ms : null,
     topScore: typeof payload?.top_score === "number" ? payload.top_score : null,
     usedHyde: Boolean(payload?.used_hyde),
     expanded: Boolean(payload?.expanded),
@@ -25,15 +51,15 @@ export function normalizeChatResponse(payload) {
     datasetMode: payload?.dataset_mode || "production",
     model: payload?.model || "",
     provider: payload?.provider || "",
-    sources: Array.isArray(payload?.sources) ? payload.sources : [],
+    sources: Array.isArray(payload?.sources) ? payload.sources.map(normalizeSource) : [],
   };
 }
 
-export async function askQuestion(question, history = [], fetcher = fetch, reasoningMode = "auto", feedbackMemory = []) {
+export async function askQuestion(question, history = [], fetcher = fetch, reasoningMode = "auto", feedbackMemory = [], conversationId = null) {
   const response = await fetcher("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, history, reasoning_mode: reasoningMode, feedback_memory: feedbackMemory }),
+    body: JSON.stringify({ question, history, reasoning_mode: reasoningMode, feedback_memory: feedbackMemory, conversation_id: conversationId }),
   });
   return normalizeChatResponse(await parseResponse(response));
 }

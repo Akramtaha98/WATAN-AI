@@ -175,6 +175,8 @@ class StateDB:
     CREATE TABLE IF NOT EXISTS feed_health(
         name TEXT PRIMARY KEY, fails INTEGER DEFAULT 0, next_try REAL DEFAULT 0, last_ok REAL, last_error TEXT);
     CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
+    CREATE TABLE IF NOT EXISTS pending_wiki(title TEXT PRIMARY KEY, url TEXT, revid INTEGER);
+    CREATE TABLE IF NOT EXISTS pending_rss(url TEXT PRIMARY KEY, payload TEXT);
     """
 
     def __init__(self, path: str):
@@ -251,6 +253,37 @@ class StateDB:
 
     def meta_set(self, k: str, v: str) -> None:
         self._q("INSERT OR REPLACE INTO meta(k,v) VALUES(?,?)", (k, v))
+
+    def enqueue_rss(self, payload: dict) -> None:
+        self._q("INSERT OR IGNORE INTO pending_rss VALUES(?,?)", (payload["url"], json.dumps(payload)))
+
+    def pending_rss(self) -> list:
+        return [json.loads(row[0]) for row in self._q("SELECT payload FROM pending_rss ORDER BY rowid")]
+
+    def ack_rss(self, url: str) -> None:
+        self._q("DELETE FROM pending_rss WHERE url=?", (url,))
+
+    def enqueue_wiki(self, changes: dict, cursor: str) -> None:
+        # Commit discovery and cursor together. Processing limits and crashes leave
+        # queued revisions available next cycle, including cooldown-deferred items.
+        with self._lock, self._c:
+            self._c.execute("BEGIN IMMEDIATE")
+            try:
+                for title, change in changes.items():
+                    url = "https://ms.wikipedia.org/wiki/" + title.replace(" ", "_")
+                    self._c.execute("INSERT INTO pending_wiki VALUES(?,?,?) ON CONFLICT(title) DO UPDATE SET revid=MAX(revid,excluded.revid)",
+                                    (title, url, change["revid"]))
+                self._c.execute("INSERT OR REPLACE INTO meta VALUES('wiki_rc_cursor',?)", (cursor,))
+                self._c.commit()
+            except BaseException:
+                self._c.rollback()
+                raise
+
+    def pending_wiki(self) -> list:
+        return self._q("SELECT title,url,revid FROM pending_wiki ORDER BY revid")
+
+    def ack_wiki(self, url: str, revision: int) -> None:
+        self._q("DELETE FROM pending_wiki WHERE url=? AND revid<=?", (url, revision))
 
     def counts(self) -> dict:
         r = self._q("SELECT status, COUNT(*), COALESCE(SUM(n_chunks),0) FROM urls GROUP BY status")
@@ -378,11 +411,14 @@ class ChromaIndexer:
     def upsert(self, doc_id: str, rows: list[dict]) -> int:
         if not rows:
             return 0
-        self.col.delete(where={"doc_id": doc_id})                 # replace older version of the same document
+        old_ids = self.col.get(where={"doc_id": doc_id}, include=[])["ids"]
         texts = [r["text"] for r in rows]
         emb = self.model.encode(texts, normalize_embeddings=True, convert_to_numpy=True, batch_size=self.batch)
         self.col.upsert(ids=[r["id"] for r in rows], documents=texts,
                         embeddings=[e.tolist() for e in emb], metadatas=[r["metadata"] for r in rows])
+        stale = set(old_ids) - {r["id"] for r in rows}
+        if stale:
+            self.col.delete(ids=list(stale))
         return len(rows)
 
     def count(self) -> int:
@@ -497,7 +533,8 @@ class CrawlerDaemon:
         st: Counter = Counter()
         filtered: Counter = Counter()
         ev("Cycle", f"#{self.cycle_no} start ({now_iso()})")
-        sources = [self._rss_items(st), self._wiki_items(st)]
+        sources = ([self._rss_items(st), self._wiki_items(st)] if self.cycle_no % 2 else
+                   [self._wiki_items(st), self._rss_items(st)])
         done = False
         for src in sources:
             async for item in src:
@@ -532,6 +569,8 @@ class CrawlerDaemon:
             filtered[out.reason.split(":")[0]] += 1
             ev("Filtered", f"{out.reason} | {d.title[:60]} | {d.url}")
             self.db.mark_url(d.url, d.source_name, d.title, "rejected", out.reason, out.content_hash, item.revid)
+            self.db.ack_wiki(d.url, item.revid)
+            self.db.ack_rss(d.url)
             return
         st["chunked"] += len(out.chunks)
         ev("Chunked", f"{len(out.chunks)} chunks ({sum(c['metadata']['n_tokens'] for c in out.chunks)} tokens) | {d.title[:60]}")
@@ -546,8 +585,12 @@ class CrawlerDaemon:
             except Exception:
                 log.exception("[Error] chroma upsert failed (chunks are safe in the JSONL; run --backfill-chroma later)")
                 st["chroma_errors"] += 1
+                return  # keep the queue entry; never acknowledge failed ingestion
+        self.db.set_chunk_hashes(out.doc_id, [sha1(re.sub(r"\W+", "", row["text"].lower())) for row in out.chunks])
         self.db.add_hash(out.content_hash, d.url)
         self.db.mark_url(d.url, d.source_name, d.title, "indexed", "", out.content_hash, item.revid, len(out.chunks))
+        self.db.ack_wiki(d.url, item.revid)
+        self.db.ack_rss(d.url)
 
     # ---- processing (CPU, runs in a worker thread) ----------------------------------------------
     def _process(self, item: Item) -> Outcome:
@@ -586,17 +629,18 @@ class CrawlerDaemon:
             q = P.chunk_quality(d.quality, ch.text, ch.tokens, cfg.chunk_min, cfg.chunk_max)
             if q < cfg.min_chunk_quality:
                 continue
-            cid = f"{doc_id}-{i:03d}"
+            cid = f"{doc_id}-{item.revid or chash[:12]}-{i:03d}"
             hashes.append(h)
             rows.append({"id": cid, "text": ch.text, "metadata": {
                 "chunk_id": cid, "source_url": d.url, "title": d.title, "domain_category": domain,
                 "scraped_at_timestamp": scraped, "scraped_at_epoch": epoch, "published": d.published,
                 "source_type": d.source_type, "source_name": d.source_name, "quality_score": q,
                 "section": ch.section, "chunk_index": i, "n_tokens": ch.tokens, "language": "ms",
-                "doc_id": doc_id, "revid": item.revid}})
+                "doc_id": doc_id, "revid": item.revid, "document_version": str(item.revid or chash[:12])}})
         if not rows:
             return Outcome("rejected", "no_usable_chunks", content_hash=chash)
-        self.db.set_chunk_hashes(doc_id, hashes)
+        rows[-1]["document_end"] = True
+        rows[-1]["document_ids"] = [r["id"] for r in rows]
         return Outcome("indexed", doc_id=doc_id, content_hash=chash, chunks=rows)
 
     def _append_jsonl(self, rows: list[dict]) -> None:
@@ -659,19 +703,28 @@ class CrawlerDaemon:
                 if not cat and e.get("tags"):
                     cat = e.tags[0].get("term", "")
                 body = (e.get("content") or [{}])[0].get("value") or e.get("summary", "")
-                text = P.html_to_text(body)
-                if len(text.split()) < cfg.fetch_full_below_words:
-                    page = await fx.get(link)
-                    if page is None:
-                        st["fetch_errors"] += 1
-                        continue                                     # transient: retried next cycle (not marked)
-                    full = P.html_to_text(page.text, body_selector=feed.get("body_selector", ""))
-                    if len(full.split()) > len(text.split()):
-                        text = full
+                self.db.enqueue_rss({"url":link,"title":title,"body":body,"published":pub,
+                                     "source_name":name,"category_hint":cat,"body_selector":feed.get("body_selector", "")})
                 new += 1
-                yield Item(P.RawDoc(url=link, title=title, text=text, published=pub, source_type="rss",
-                                    source_name=name, category_hint=cat))
-            ev("Feed", f"{name}: {len(parsed.entries)} entries, {new} new")
+            ev("Feed", f"{name}: {len(parsed.entries)} entries, {new} discovered")
+        for pending in self.db.pending_rss():
+            if self.stop_evt.is_set():
+                return
+            link = pending["url"]
+            if self.db.url_row(link):
+                self.db.ack_rss(link)
+                continue
+            text = P.html_to_text(pending["body"])
+            if len(text.split()) < cfg.fetch_full_below_words:
+                page = await fx.get(link)
+                if page is None:
+                    st["fetch_errors"] += 1
+                    continue  # remains durable even if the item disappears from the feed
+                full = P.html_to_text(page.text, body_selector=pending["body_selector"])
+                if len(full.split()) > len(text.split()):
+                    text = full
+            yield Item(P.RawDoc(url=link, title=pending["title"], text=text, published=pending["published"],
+                                source_type="rss", source_name=pending["source_name"], category_hint=pending["category_hint"]))
 
     def _fails(self, name: str) -> int:
         r = self.db._q("SELECT fails FROM feed_health WHERE name=?", (name,))
@@ -712,17 +765,16 @@ class CrawlerDaemon:
             st["feed_errors"] += 1
             return
         self.db.feed_ok("wikipedia")
-        self.db.meta_set("wiki_rc_cursor", newest)
-        cool = w.get("cooldown_hours", 24) * 3600
+        self.db.enqueue_wiki(changes, newest)
         todo = []
-        for title, c in changes.items():
-            url = "https://ms.wikipedia.org/wiki/" + title.replace(" ", "_")
+        for title, url, revision in self.db.pending_wiki():
             row = self.db.url_row(url)
-            if row and (row["revid"] >= c["revid"] or time.time() - (row["last_scraped"] or 0) < cool):
+            if row and row["status"] in ("indexed", "rejected") and row["revid"] >= revision:
+                self.db.ack_wiki(url, revision)
                 st["skipped_seen"] += 1
                 continue
-            todo.append((title, url, c["revid"]))
-        ev("Feed", f"wikipedia: {len(changes)} changed articles >= {w.get('min_bytes', 1200)} bytes, {len(todo)} to fetch")
+            todo.append((title, url, revision))
+        ev("Feed", f"wikipedia: {len(todo)} pending revisions")
         for title, url, revid in todo[: w.get("max_per_cycle", 60)]:
             if self.stop_evt.is_set():
                 return

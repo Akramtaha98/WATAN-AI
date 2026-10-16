@@ -1,5 +1,7 @@
 # Verification
 
+> October 16 update: see [production repair operations](production-repair/OPERATIONS.md) and [current acceptance gates](production-repair/GATES.md). The root requirements file and H200 deployment path have been added; older limitations below describe the earlier audit.
+
 Run from the repository root. Install frontend dependencies first:
 
 ```bash

@@ -1,0 +1,5 @@
+
+> warisan-vercel-demo@3.0.0 verify:repository
+> node scripts/verify-repository.mjs
+
+Repository documentation, migration and deployment references verified

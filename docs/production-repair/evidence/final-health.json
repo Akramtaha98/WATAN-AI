@@ -1,0 +1,1 @@
+{"status":"ready","database_ready":true,"model_ready":true,"model":"warisan3","provider":"H200 · vLLM","collection":"dbp_khidmatnasihat_bge_m3_atomic","records":24480,"mode":"h200-rag","api_version":"1","capabilities":{"translation":true,"jawi":false,"feedback":true}}

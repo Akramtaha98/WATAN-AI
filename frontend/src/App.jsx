@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
+import { AnswerMarkdown } from "./lib/answer-markdown.js";
 import {
   ArrowUp,
   BookMarked,
@@ -31,18 +31,19 @@ import {
 } from "lucide-react";
 import { askQuestion, getHealth, sendFeedback, translateAnswer } from "./lib/api";
 import { loadFeedbackMemory, relevantFeedback, rememberFeedback } from "./lib/feedback-memory";
-import { demoSuggestions, intentLabels, suggestions } from "./data/suggestions";
-import { loadChatHistory, removeConversation, saveChatHistory, updateConversation } from "./lib/history";
+import { HISTORY_EVENT_PREFIX, HISTORY_STORAGE_KEY, mergeChatHistory, loadChatHistory, removeConversation, saveChatHistory, updateConversation } from "./lib/history";
 import { applyTheme, resolveTheme, saveTheme } from "./lib/theme";
+
+import { directAnswerFor } from "../../api/_lib/question-routing.js";
 
 const MAX_QUESTION_LENGTH = 2000;
 
 function Brand() {
   return (
-    <div className="brand" aria-label="Warisan DBP">
+    <div className="brand" aria-label="WATAN AI">
       <div className="brand-mark"><BookMarked size={21} strokeWidth={1.8} /></div>
       <div>
-        <div className="brand-name">Warisan</div>
+        <div className="brand-name">WATAN<span className="brand-ai">AI</span></div>
         <div className="brand-caption">Pembantu Bahasa Melayu</div>
       </div>
     </div>
@@ -137,48 +138,50 @@ function Sidebar({ open, collapsed, onClose, onToggleCollapse, onNewChat, sessio
           <div className="knowledge-icon"><Database size={18} /></div>
           <div>
             <strong>{demo ? "Dataset demonstrasi" : "Sumber dipercayai"}</strong>
-            <p>{demo ? `${health?.records || 100} QA Bahasa Melayu sintetik` : "33,320 rekod Khidmat Nasihat Bahasa DBP"}</p>
+            <p>{demo ? `${health?.records || 100} QA Bahasa Melayu sintetik` : health?.records ? `${health.records.toLocaleString()} petikan DBP` : "Sumber DBP · sedang disemak"}</p>
           </div>
         </div>
 
         <div className="sidebar-footer">
           <StatusPill health={health} />
-          <span>{demo ? "Qwen3 · Vercel AI" : "Qwen3 · BGE-M3"}</span>
+          <span>{health?.model ? `${health.model} · ${health.provider || "H200"}` : "Menyemak sambungan model…"}</span>
         </div>
       </aside>
     </>
   );
 }
 
-function Welcome({ onSelect, demo }) {
-  const visibleSuggestions = demo ? demoSuggestions : suggestions;
+function Welcome({ onSelect }) {
+  const groups = [
+    { label: "Jawapan langsung", caption: "Soalan asas · tanpa carian", icon: Zap, items: [
+      ["Ejaan", "Yang manakah ejaan yang betul, 'kerjasama' atau 'kerja sama'?"],
+      ["Tanda baca", "Apakah fungsi tanda soal?"],
+    ] },
+    { label: "Carian & rujukan", caption: "Soalan mendalam · bukti berkaitan", icon: SearchCheck, items: [
+      ["Bandingkan aturan", "Apakah perbezaan antara 'ialah' dengan 'adalah'? Berikan rujukan."],
+      ["Semak ayat", "Semak dan jelaskan ayat: Para pelajar-pelajar di minta untuk mengulangkaji nota."],
+    ] },
+  ];
   return (
     <section className="welcome" aria-labelledby="welcome-title">
-      <div className="welcome-orbit" aria-hidden="true">
-        <div className="welcome-emblem"><span>و</span></div>
-      </div>
-      <div className="welcome-kicker"><Sparkles size={15} /> Bahasa yang tepat, jawapan yang bersumber</div>
-      <h1 id="welcome-title">Bahasa mencerminkan<br /><em>jati diri.</em></h1>
-      <p className="welcome-copy">
-        {demo
-          ? "Uji ejaan, tatabahasa dan penggunaan Bahasa Melayu dengan dataset sintetik yang dinilai oleh Qwen3."
-          : "Tanyakan tentang ejaan, istilah, tatabahasa atau penggunaan Bahasa Melayu. Setiap jawapan disemak terhadap sumber Khidmat Nasihat DBP."}
-      </p>
-
-      <div className="suggestion-grid">
-        {visibleSuggestions.map(({ icon: Icon, label, prompt }) => (
-          <button className="suggestion-card" key={label} onClick={() => onSelect(prompt)}>
-            <span className="suggestion-icon"><Icon size={19} /></span>
-            <span>
-              <strong>{label}</strong>
-              <small>{prompt}</small>
-            </span>
-            <ArrowUp className="suggestion-arrow" size={17} />
-          </button>
+      <div className="welcome-kicker"><span className="studio-dot" /> WATAN AI / Bahasa Melayu</div>
+      <h1 id="welcome-title">Bahasa lebih tepat.<br /><em>Idea lebih jelas.</em></h1>
+      <p className="welcome-copy">Daripada ejaan harian kepada persoalan yang lebih mendalam. Jawapan ringkas apabila sesuai, carian bersumber apabila diperlukan.</p>
+      <div className="question-paths">
+        {groups.map(({label,caption,icon:Icon,items},index) => (
+          <section className={`question-path path-${index}`} key={label} aria-label={label}>
+            <div className="path-heading"><span className="path-icon"><Icon size={20} /></span><span><h2>{label}</h2><p>{caption}</p></span><span className="path-number">0{index+1}</span></div>
+            {items.map(([title,prompt]) => <button className="path-question" key={title} onClick={() => onSelect(prompt)}><span><strong>{title}</strong><small>{prompt}</small></span><ArrowUp size={16} /></button>)}
+          </section>
         ))}
       </div>
+      <p className="routing-explainer">Pemilihan automatik · Soalan baharu atau tidak jelas disemak melalui rujukan. Pilih “Carian mendalam” untuk meminta semakan tambahan.</p>
     </section>
   );
+}
+
+function safeSourceUrl(value) {
+  try { const url = new URL(value); return ["http:", "https:"].includes(url.protocol) ? url.href : null; } catch { return null; }
 }
 
 function SourceList({ sources }) {
@@ -195,7 +198,13 @@ function SourceList({ sources }) {
           {sources.map((source) => (
             <div className="source-item" key={source.index}>
               <span>{source.index}</span>
-              <p>{source.preview}</p>
+              <div>
+                {safeSourceUrl(source.url)
+                  ? <a href={safeSourceUrl(source.url)} target="_blank" rel="noopener noreferrer">{source.title || source.url}</a>
+                  : <strong>{source.title || "Rujukan tanpa pautan"}</strong>}
+                {source.referenceType === "archive_lookup" && <small>Petikan arkib DBP · pautan carian PRPM, bukan halaman asal</small>}
+                <p>{source.excerpt || source.preview}</p>
+              </div>
             </div>
           ))}
         </div>
@@ -237,8 +246,8 @@ function Feedback({ message }) {
       setRating(value);
       setShowCorrection(false);
       setFeedbackNote(value === "helpful"
-        ? "Terima kasih! Jawapan ini akan diutamakan untuk soalan yang serupa."
-        : "Pembetulan disimpan dan akan membantu jawapan yang serupa selepas ini.");
+        ? "Terima kasih! Maklum balas disimpan untuk semakan."
+        : "Pembetulan disimpan untuk semakan; model tidak dilatih secara automatik.");
     } catch {
       setFeedbackNote("Maklum balas tidak dapat disimpan. Sila cuba lagi.");
     } finally {
@@ -276,7 +285,7 @@ function Feedback({ message }) {
       {showCorrection && (
         <div className="feedback-correction">
           <strong>Apa jawapan yang lebih tepat?</strong>
-          <p>Pembetulan anda akan digunakan sebagai panduan untuk soalan yang serupa pada peranti ini.</p>
+          <p>Pembetulan dihantar untuk semakan. Maklum balas tidak mengubah model secara automatik.</p>
           <textarea
             value={correction}
             onChange={(event) => setCorrection(event.target.value.slice(0, 2000))}
@@ -328,19 +337,19 @@ function Message({ message }) {
     <article className={`message-row ${assistant ? "assistant" : "user"}`}>
       {assistant && <div className="assistant-avatar"><Sparkles size={17} /></div>}
       <div className="message-column">
-        <div className="message-author">{assistant ? "Warisan" : "Anda"}</div>
+        <div className="message-author">{assistant ? "WATAN AI" : "Anda"}</div>
         <div className="message-bubble">
-          {assistant ? <ReactMarkdown>{message.content}</ReactMarkdown> : <p>{message.content}</p>}
+          {assistant ? <AnswerMarkdown>{message.content}</AnswerMarkdown> : <p>{message.content}</p>}
         </div>
         {assistant && message.meta && (
           <>
             <div className="answer-meta">
-              <span><BookMarked size={14} /> {intentLabels[message.meta.questionType] || intentLabels.general}</span>
+              <span><BookMarked size={14} /> {message.meta.answerMode === "direct" ? "Tanpa carian" : !message.meta.searchPerformed ? "Makluman" : message.meta.insufficientContext ? "Bukti tidak mencukupi" : "Carian bersumber"}</span>
               <span className={message.meta.fallbackUsed ? "fallback-badge" : message.meta.thinkingMode === "thinking" ? "reasoning-badge" : "direct-badge"}>
                 {message.meta.fallbackUsed ? <Database size={13} /> : message.meta.thinkingMode === "thinking" ? <Sparkles size={13} /> : <Zap size={13} />}
-                {message.meta.fallbackUsed ? "Jawapan dataset" : message.meta.thinkingMode === "thinking" ? "Penaakulan mendalam" : "Jawapan langsung"}
+                {message.meta.answerMode === "direct" ? "Jawapan langsung" : message.meta.thinkingMode === "thinking" ? "Semakan mendalam" : "Semakan rujukan"}
               </span>
-              {message.meta.topScore !== null && <span>Skor {message.meta.topScore.toFixed(2)}</span>}
+              {message.meta.topScore !== null && <span title="Padanan petikan, bukan kebarangkalian jawapan betul">Padanan sumber {message.meta.topScore.toFixed(2)}</span>}
               {message.meta.qualityScore !== null && (
                 <span className="quality-badge" title={`${message.meta.qualityLabel}. ${qualityTitle}. ${message.meta.evaluationNote}`}>
                   <Gauge size={13} /> Kualiti {message.meta.fallbackUsed ? "dataset" : "Qwen3"} {message.meta.qualityScore}/100
@@ -352,7 +361,7 @@ function Message({ message }) {
                 </span>
               )}
             </div>
-            <SourceList sources={message.meta.sources} />
+            {message.meta.answerMode !== "direct" && <SourceList sources={message.meta.sources} />}
             <div className="translation-section">
               <button className="translate-button" onClick={handleTranslation} disabled={translating} aria-expanded={translationOpen}>
                 {translating ? <LoaderCircle className="translate-spinner" size={14} /> : <Languages size={14} />}
@@ -376,7 +385,7 @@ function Message({ message }) {
 
 const DEEP_PROGRESS_STAGES = [
   "Memahami maksud dan bahagian soalan",
-  "Mencari enam petikan yang paling berkaitan",
+  "Mencari petikan yang berkaitan",
   "Membandingkan peraturan dan kemungkinan jawapan",
   "Menyemak ketepatan sebelum menjawab",
 ];
@@ -394,7 +403,7 @@ function ThinkingMessage({ deep }) {
     <article className="message-row assistant" aria-live="polite">
       <div className="assistant-avatar is-thinking"><Sparkles size={17} /></div>
       <div className="message-column">
-        <div className="message-author">Warisan</div>
+        <div className="message-author">WATAN AI</div>
         {deep ? (
           <div className="deep-progress">
             <div className="deep-progress-title"><Sparkles size={15} /><strong>Penaakulan mendalam</strong><span>Lebih teliti, sedikit perlahan</span></div>
@@ -406,12 +415,12 @@ function ThinkingMessage({ deep }) {
                 </li>
               ))}
             </ol>
-            <small>Memaparkan langkah kerja yang selamat, bukan pemikiran dalaman model.</small>
+            <small>Gambaran proses sahaja; kemajuan ini bukan pengesahan ketepatan jawapan.</small>
           </div>
         ) : (
           <div className="thinking-card">
             <span /><span /><span />
-            <p>Mencari dan menilai sumber…</p>
+            <p>Menyediakan jawapan…</p>
           </div>
         )}
       </div>
@@ -419,7 +428,7 @@ function ThinkingMessage({ deep }) {
   );
 }
 
-function Composer({ value, onChange, onSubmit, disabled, demo, deepThinking, onToggleDeepThinking }) {
+function Composer({ value, onChange, onSubmit, disabled, demo, deepThinking, onToggleDeepThinking, hasHistory }) {
   const textarea = useRef(null);
   useEffect(() => {
     const node = textarea.current;
@@ -437,6 +446,7 @@ function Composer({ value, onChange, onSubmit, disabled, demo, deepThinking, onT
 
   return (
     <div className="composer-wrap">
+      <div className="route-preview" aria-live="polite"><span className="route-preview-label">MOD AUTOMATIK</span><span>{!value.trim() ? "Jawapan disesuaikan dengan soalan anda" : directAnswerFor({question:value,history:hasHistory ? [{}] : [],reasoning_mode:deepThinking ? "deep" : "auto"}) ? "Jawapan langsung · tanpa carian" : "Carian & rujukan · semakan bukti"}</span></div>
       <div className={`composer ${disabled ? "is-disabled" : ""}`}>
         <textarea
           ref={textarea}
@@ -445,6 +455,7 @@ function Composer({ value, onChange, onSubmit, disabled, demo, deepThinking, onT
           onKeyDown={handleKeyDown}
           placeholder="Tanyakan sesuatu tentang Bahasa Melayu…"
           rows={1}
+          maxLength={MAX_QUESTION_LENGTH}
           disabled={disabled}
           aria-label="Soalan Bahasa Melayu"
         />
@@ -456,20 +467,20 @@ function Composer({ value, onChange, onSubmit, disabled, demo, deepThinking, onT
               onClick={onToggleDeepThinking}
               disabled={disabled}
               aria-pressed={deepThinking}
-              title="Gunakan Qwen3 untuk meneliti soalan dengan lebih lama dan enam rujukan"
+              title="Gunakan semakan bukti tambahan"
             >
               <Sparkles size={14} />
-              <span>Fikir mendalam</span>
+              <span>Carian mendalam</span>
               <i aria-hidden="true" />
             </button>
-            <span className="composer-hint">{value.length ? `${value.length}/${MAX_QUESTION_LENGTH}` : deepThinking ? "Lebih perlahan · 6 rujukan" : "Enter untuk hantar · Shift + Enter untuk baris baharu"}</span>
+            <span className="composer-hint">{value.length ? `${value.length}/${MAX_QUESTION_LENGTH}` : deepThinking ? "Lebih perlahan · semakan tambahan" : "Enter untuk hantar · Shift + Enter untuk baris baharu"}</span>
           </div>
           <button className="composer-send" onClick={onSubmit} disabled={disabled || value.trim().length < 2} aria-label="Hantar soalan">
             <ArrowUp size={19} strokeWidth={2.4} />
           </button>
         </div>
       </div>
-      <p className="composer-note">{demo ? "Demo menggunakan data sintetik. Skor Qwen3 bukan pengesahan rasmi." : "Jawapan dijana berdasarkan sumber DBP. Sila sahkan maklumat penting."}</p>
+      <p className="composer-note">{demo ? "Demo menggunakan data sintetik. Skor Qwen3 bukan pengesahan rasmi." : "Rujukan dipaparkan untuk jawapan berasaskan carian. Sahkan maklumat penting."}</p>
     </div>
   );
 }
@@ -480,6 +491,7 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [pendingSessionId, setPendingSessionId] = useState(null);
   const [error, setError] = useState(null);
+  const [storageError, setStorageError] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
@@ -502,8 +514,21 @@ export default function App() {
   const messages = activeSession?.messages || [];
 
   useEffect(() => {
-    saveChatHistory(chatState);
+    setStorageError(!saveChatHistory(chatState));
   }, [chatState]);
+
+  useEffect(() => {
+    const sync = (event) => {
+      if (event.key !== HISTORY_STORAGE_KEY && !event.key?.startsWith(HISTORY_EVENT_PREFIX)) return;
+      setChatState((current) => {
+        const merged = mergeChatHistory(current, loadChatHistory());
+        if (merged.activeSessionId && !merged.sessions.some((x) => x.id === merged.activeSessionId)) merged.activeSessionId = null;
+        return JSON.stringify(merged) === JSON.stringify(current) ? current : merged;
+      });
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
 
   useLayoutEffect(() => {
     applyTheme(theme);
@@ -527,7 +552,12 @@ export default function App() {
   }, [deepThinking]);
 
   useEffect(() => {
-    getHealth().then(setHealth).catch(() => setHealth({ status: "degraded" }));
+    let live = true;
+    const refresh = () => getHealth().then((value) => { if (live) setHealth(value); })
+      .catch(() => { if (live) setHealth((old) => ({ ...old, status: "degraded" })); });
+    refresh();
+    const timer = window.setInterval(refresh, 30_000);
+    return () => { live = false; window.clearInterval(timer); };
   }, []);
 
   useEffect(() => {
@@ -550,7 +580,7 @@ export default function App() {
     try {
       const history = startingMessages.slice(-6).map(({ role, content }) => ({ role, content }));
       const memory = relevantFeedback(prompt);
-      const response = await askQuestion(prompt, history, undefined, forceDeepThinking ? "deep" : "auto", memory);
+      const response = await askQuestion(prompt, history, undefined, forceDeepThinking ? "deep" : "auto", [], sessionId);
       setChatState((current) => {
         const target = current.sessions.find((session) => session.id === sessionId);
         const targetMessages = target?.messages || nextMessages;
@@ -609,7 +639,7 @@ export default function App() {
           <div className="mobile-brand"><Brand /></div>
           <div className="topbar-title">
             <span>{activeSession?.title || "Khidmat Nasihat Bahasa"}</span>
-            <small>{health?.mode === "vercel-demo" ? "Demo QA Melayu · dinilai Qwen3" : "Jawapan berasaskan sumber DBP"}</small>
+            <small>{health?.mode === "vercel-demo" ? "Demo QA Melayu · dinilai Qwen3" : "Pembantu bahasa · langsung & bersumber"}</small>
           </div>
           <StatusPill health={health} />
           <button
@@ -643,7 +673,9 @@ export default function App() {
           )}
         </div>
 
+        {storageError && <p role="alert">Sejarah tidak dapat disimpan pada peranti ini. Salin jawapan penting sebelum menutup halaman.</p>}
         <Composer
+          hasHistory={messages.length > 0}
           value={question}
           onChange={setQuestion}
           onSubmit={() => submitQuestion()}

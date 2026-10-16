@@ -1,0 +1,2 @@
+There has been no change in the accessibility tree for Window: "Welcome — akramtaha [SSH: ukm-h200]".
+The focused UI element is 567 text field (settable) Terminal 7, bash Use ⌥F1 for terminal accessibility help

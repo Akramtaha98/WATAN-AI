@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { backendRequest } from '../_lib/backend.js';
+import { mapBackend } from '../chat.js';
+
+test('backend transport preserves safe rate-limit errors and authenticates server-side', async () => {
+  const original = {...process.env};
+  process.env.RAG_BACKEND_URL = 'https://example.test'; process.env.GATEWAY_TOKEN = 'test-only';
+  try {
+    await assert.rejects(backendRequest('chat', {body: {question: 'Test'}, fetcher: async (_url, options) => {
+      assert.equal(options.headers['X-Gateway-Token'], 'test-only');
+      return {ok:false,status:429,json:async()=>({detail:'private trace'})};
+    }}), error => error.statusCode === 429 && !error.message.includes('private trace'));
+    delete process.env.GATEWAY_TOKEN;
+    await assert.rejects(backendRequest('chat'), error => error.statusCode === 503);
+  } finally {
+    for (const key of ['RAG_BACKEND_URL','GATEWAY_TOKEN']) {
+      if (original[key] === undefined) delete process.env[key]; else process.env[key] = original[key];
+    }
+  }
+});
+test('gateway exposes real model, sources, cache and deep-mode identity', () => {
+  const result = mapBackend({answer:'Answer',model_used:'warisan3',reasoning_mode:'deep',cached:true,
+    sources:[{title:'DBP',url:'https://prpm.dbp.gov.my/',excerpt:'Evidence',kind:'rule'}]},'Question',{});
+  assert.equal(result.model,'warisan3'); assert.equal(result.thinking_mode,'thinking');
+  assert.equal(result.sources[0].title,'DBP'); assert.equal(result.cached,true);
+});

@@ -1,0 +1,61 @@
+- complementary:
+  - generic "Warisan DBP":
+    - generic: Warisan
+    - generic: Pembantu Bahasa Melayu
+  - button "Runtuhkan panel sisi":
+  - button "Perbualan baharu":
+    - generic: Perbualan baharu
+  - generic: Sejarah perbualan
+  - generic: "3"
+  - button "Apakah fungsi tanda soal dalam ayat tanya? 03:44 PG · 2 mesej":
+    - strong: Apakah fungsi tanda soal dalam ayat tanya?
+    - generic: 03:44 PG · 2 mesej
+  - button "Padam Apakah fungsi tanda soal dalam ayat tanya?":
+  - button "Untuk semakan pelajar, jelaskan perbezaan 'di… 03:44 PG · 2 mesej" [active]:
+    - strong: Untuk semakan pelajar, jelaskan perbezaan 'di…
+    - generic: 03:44 PG · 2 mesej
+  - button "Padam Untuk semakan pelajar, jelaskan perbezaan 'di…":
+  - button "Semak ejaan 'keretapi', 'tanggung jawab' dan… 03:43 PG · 2 mesej":
+    - strong: Semak ejaan 'keretapi', 'tanggung jawab' dan…
+    - generic: 03:43 PG · 2 mesej
+  - button "Padam Semak ejaan 'keretapi', 'tanggung jawab' dan…":
+  - strong: Sumber dipercayai
+  - paragraph: 24,480 petikan DBP
+  - generic "Semua sistem tersedia":
+    - generic: Sedia
+  - generic: warisan3 · H200 · vLLM
+- main:
+  - generic: Untuk semakan pelajar, jelaskan perbezaan 'di…
+  - generic: Jawapan berasaskan sumber DBP
+  - generic "Semua sistem tersedia":
+    - generic: Sedia
+  - button "Gunakan mod cerah" [pressed]:
+  - button "Chat baharu":
+    - text: Chat baharu
+  - article:
+    - generic: Anda
+    - paragraph: Untuk semakan pelajar, jelaskan perbezaan 'di rumah' dan 'ditulis' dengan dua contoh yang betul.
+  - article:
+    - generic: Warisan
+    - list:
+      - listitem: Perbezaan antara 'di rumah' dan 'ditulis' ialah 'di rumah' merupakan kata sendi nama yang menunjukkan tempat, manakala 'ditulis' merupakan kata kerja pasif.
+      - listitem: Contoh yang betul untuk 'di rumah' ialah 'Buku itu di rumah', dan contoh yang betul untuk 'ditulis' ialah 'Buku itu ditulis oleh Ali'.
+    - paragraph: "Rujukan: Rumus reviewed-0 (Awalan di- dan kata sendi di)"
+    - text: Khidmat bahasa
+    - text: Jawapan langsung
+    - generic: Skor 1.00
+    - button "1 petikan rujukan":
+      - text: 1 petikan rujukan
+    - button "Translate to English":
+      - text: Translate to English
+    - button "Salin jawapan":
+    - generic: Berguna?
+    - button "Jawapan berguna":
+    - button "Jawapan tidak berguna":
+  - textbox "Soalan Bahasa Melayu":
+    - /placeholder: Tanyakan sesuatu tentang Bahasa Melayu…
+  - button "Fikir mendalam":
+    - generic: Fikir mendalam
+  - generic: Enter untuk hantar · Shift + Enter untuk baris baharu
+  - button "Hantar soalan" [disabled]:
+  - paragraph: Jawapan dijana berdasarkan sumber DBP. Sila sahkan maklumat penting.

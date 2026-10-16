@@ -1,0 +1,145 @@
+
+> warisan-dbp-chatbot-ui@2.0.0 verify
+> npm run test && npm run build
+
+
+> warisan-dbp-chatbot-ui@2.0.0 test
+> node --test tests/*.test.js
+
+TAP version 13
+# Subtest: normalizes optional reasoning metadata
+ok 1 - normalizes optional reasoning metadata
+  ---
+  duration_ms: 1.000208
+  type: 'test'
+  ...
+# Subtest: chat request uses the same-origin JSON API
+ok 2 - chat request uses the same-origin JSON API
+  ---
+  duration_ms: 0.184333
+  type: 'test'
+  ...
+# Subtest: chat request can explicitly select deep reasoning
+ok 3 - chat request can explicitly select deep reasoning
+  ---
+  duration_ms: 0.064792
+  type: 'test'
+  ...
+# Subtest: chat request sends relevant feedback memory for future answers
+ok 4 - chat request sends relevant feedback memory for future answers
+  ---
+  duration_ms: 0.069459
+  type: 'test'
+  ...
+# Subtest: API errors expose the safe server detail
+ok 5 - API errors expose the safe server detail
+  ---
+  duration_ms: 0.229
+  type: 'test'
+  ...
+# Subtest: answer translation uses the same-origin translation API
+ok 6 - answer translation uses the same-origin translation API
+  ---
+  duration_ms: 0.074208
+  type: 'test'
+  ...
+# Subtest: normalizes the Qwen3 answer-quality assessment
+ok 7 - normalizes the Qwen3 answer-quality assessment
+  ---
+  duration_ms: 0.079209
+  type: 'test'
+  ...
+# Subtest: feedback sends the selected rating
+ok 8 - feedback sends the selected rating
+  ---
+  duration_ms: 0.065125
+  type: 'test'
+  ...
+# Subtest: feedback memory saves helpful answers and user corrections
+ok 9 - feedback memory saves helpful answers and user corrections
+  ---
+  duration_ms: 1.281791
+  type: 'test'
+  ...
+# Subtest: only related feedback is supplied to a new question
+ok 10 - only related feedback is supplied to a new question
+  ---
+  duration_ms: 0.509875
+  type: 'test'
+  ...
+# Subtest: conversation titles are derived from the first question and safely shortened
+ok 11 - conversation titles are derived from the first question and safely shortened
+  ---
+  duration_ms: 0.61
+  type: 'test'
+  ...
+# Subtest: history saves, restores, sorts, and ignores malformed records
+ok 12 - history saves, restores, sorts, and ignores malformed records
+  ---
+  duration_ms: 0.811292
+  type: 'test'
+  ...
+# Subtest: history is bounded and deleting the active conversation selects the next one
+ok 13 - history is bounded and deleting the active conversation selects the next one
+  ---
+  duration_ms: 0.224292
+  type: 'test'
+  ...
+# Subtest: unavailable browser storage fails without breaking the app
+ok 14 - unavailable browser storage fails without breaking the app
+  ---
+  duration_ms: 0.0625
+  type: 'test'
+  ...
+# Subtest: a stale tab cannot overwrite a completed answer or resurrect a deleted conversation
+ok 15 - a stale tab cannot overwrite a completed answer or resurrect a deleted conversation
+  ---
+  duration_ms: 0.513375
+  type: 'test'
+  ...
+# Subtest: saved theme overrides the system preference
+ok 16 - saved theme overrides the system preference
+  ---
+  duration_ms: 0.518709
+  type: 'test'
+  ...
+# Subtest: system preference is used when no saved theme exists
+ok 17 - system preference is used when no saved theme exists
+  ---
+  duration_ms: 0.058125
+  type: 'test'
+  ...
+# Subtest: theme saves and applies to the document root
+ok 18 - theme saves and applies to the document root
+  ---
+  duration_ms: 0.056875
+  type: 'test'
+  ...
+# Subtest: restricted storage and invalid values fail safely
+ok 19 - restricted storage and invalid values fail safely
+  ---
+  duration_ms: 0.059292
+  type: 'test'
+  ...
+1..19
+# tests 19
+# suites 0
+# pass 19
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 71.305458
+
+> warisan-dbp-chatbot-ui@2.0.0 build
+> vite build
+
+vite v6.4.3 building for production...
+transforming...
+✓ 1743 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.59 kB │ gzip:  0.36 kB
+dist/assets/index-Ch9O_AY9.css   33.14 kB │ gzip:  7.76 kB
+dist/assets/index-CkBXhi5g.js   303.59 kB │ gzip: 94.31 kB
+✓ built in 878ms

@@ -1,0 +1,49 @@
+- complementary:
+  - generic "WATAN AI":
+    - generic: WATANAI
+    - generic: Pembantu Bahasa Melayu
+  - button "Runtuhkan panel sisi":
+  - button "Perbualan baharu":
+    - generic: Perbualan baharu
+  - generic: Sejarah perbualan
+  - generic: "1"
+  - button "Apakah fungsi tanda soal? 08:06 PTG · 2 mesej":
+    - strong: Apakah fungsi tanda soal?
+    - generic: 08:06 PTG · 2 mesej
+  - button "Padam Apakah fungsi tanda soal?":
+  - strong: Sumber dipercayai
+  - paragraph: 24,480 petikan DBP
+  - generic "Semua sistem tersedia":
+    - generic: Sedia
+  - generic: warisan3 · H200 · vLLM
+- main:
+  - generic: Apakah fungsi tanda soal?
+  - generic: Pembantu bahasa · langsung & bersumber
+  - generic "Semua sistem tersedia":
+    - generic: Sedia
+  - button "Gunakan mod gelap":
+  - button "Chat baharu":
+    - text: Chat baharu
+  - article:
+    - generic: Anda
+    - paragraph: Apakah fungsi tanda soal?
+  - article:
+    - generic: WATAN AI
+    - paragraph: "Tanda soal (?) digunakan pada akhir ayat tanya. Contoh: Siapakah nama kamu?"
+    - text: Tanpa carian
+    - text: Jawapan langsung
+    - button "Translate to English":
+      - text: Translate to English
+    - button "Salin jawapan":
+    - generic: Berguna?
+    - button "Jawapan berguna":
+    - button "Jawapan tidak berguna":
+  - generic: MOD AUTOMATIK
+  - generic: Jawapan disesuaikan dengan soalan anda
+  - textbox "Soalan Bahasa Melayu":
+    - /placeholder: Tanyakan sesuatu tentang Bahasa Melayu…
+  - button "Carian mendalam":
+    - generic: Carian mendalam
+  - generic: Enter untuk hantar · Shift + Enter untuk baris baharu
+  - button "Hantar soalan" [disabled]:
+  - paragraph: Rujukan dipaparkan untuk jawapan berasaskan carian. Sahkan maklumat penting.
