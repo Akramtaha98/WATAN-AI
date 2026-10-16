@@ -9,6 +9,14 @@ target=9a61a9e
 cd "$candidate"
 [[ -r "$private_env" && -x "$python" ]] || { echo 'Private configuration/runtime unavailable'; exit 1; }
 [[ -z "$(git status --porcelain)" ]] || { echo 'Candidate has local changes; no update applied'; exit 1; }
+# Keep test-only dependencies outside the serving environment.
+test_python="$python"
+if ! "$python" -c 'import pytest' >/dev/null 2>&1; then
+  check_env=/home/akramtaha/.warisan/accuracy-check-env
+  "$python" -m venv --system-site-packages "$check_env"
+  test_python="$check_env/bin/python"
+  "$test_python" -m pip install 'pytest>=8,<10'
+fi
 old_revision=$(git rev-parse HEAD)
 new_revision=$(git rev-parse "$target^{commit}")
 if [[ "$old_revision" == "$new_revision" ]]; then
@@ -43,7 +51,7 @@ rollback() {
 }
 trap rollback ERR
 git checkout --detach "$new_revision"
-"$python" -m pytest -q tests/test_response_guards.py tests/test_production_backend.py tests/test_deployment_config.py tests/test_connection_monitor.py
+"$test_python" -m pytest -q tests/test_response_guards.py tests/test_production_backend.py tests/test_deployment_config.py tests/test_connection_monitor.py
 # Mark a manual API stop so its watchdog cannot race the update.
 api_stopped=1
 WARISAN_ROOT="$candidate" WARISAN_ENV="$private_env" bash deploy/warisan_ctl.sh stop api
