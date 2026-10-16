@@ -94,7 +94,7 @@ kill_tree() {                              # SIGTERM a process and its descendan
 spawn() {                                  # spawn <name> <command string>; detached, logged, pidfile written
   local name=$1; shift; local log="$LOGS/$name.log"; rotate "$log"
   cd "$ROOT" || return 1
-  setsid nohup bash -c "$*" >>"$log" 2>&1 &            # setsid execs in place here, so $! is the service's own pid
+  setsid nohup bash -c "$*" >>"$log" 2>&1 9>&- &       # children must not retain the watchdog's flock
   echo $! >"$(pidf "$name")"
 }
 
@@ -103,12 +103,13 @@ cmd_for() {
   [ -n "${!ov:-}" ] && { echo "${!ov}"; return; }                       # explicit override (tests / custom setups)
   case "$1" in
     vllm)
-      local r=16 ad="$ROOT/qwen_dbp_v3/adapter/adapter_config.json"
+      local model_root="${VLLM_MODEL_ROOT:-$ROOT}"
+      local r=16 ad="$model_root/qwen_dbp_v3/adapter/adapter_config.json"
       [ -f "$ad" ] && r=$("$PY_API" -c "import json,sys;print(max(json.load(open(sys.argv[1]))['r'],16))" "$ad" 2>/dev/null || echo 16)
       echo "LD_LIBRARY_PATH=$HOME/libcuda_link:\${LD_LIBRARY_PATH:-} PATH=$HOME/vllm_env/bin:\$PATH VLLM_USE_FLASHINFER_SAMPLER=0 \
 exec $HOME/vllm_env/bin/vllm serve $VLLM_MODEL --host $VLLM_HOST --port $VLLM_PORT \
 --enable-lora --max-lora-rank $r --max-loras 2 \
---lora-modules warisan=$ROOT/qwen_dbp_v2/adapter warisan3=$ROOT/qwen_dbp_v3/adapter \
+--lora-modules warisan=$model_root/qwen_dbp_v2/adapter warisan3=$model_root/qwen_dbp_v3/adapter \
 --gpu-memory-utilization $VLLM_GPU_UTIL --max-model-len $VLLM_MAX_LEN" ;;
     api)     [ -n "${GATEWAY_TOKEN:-}" ] || { echo "GATEWAY_TOKEN is required" >&2; return 1; }; echo "exec $PY_API -m uvicorn api.main:app --host $API_HOST --port $API_PORT --workers 1 --proxy-headers" ;;
     tunnel)  echo "exec $CLOUDFLARED_BIN tunnel --protocol http2 run --token-file $TUNNEL_TOKEN_FILE" ;;
