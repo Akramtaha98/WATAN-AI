@@ -524,3 +524,7 @@ button:focus-visible, textarea:focus-visible {
 .message-bubble a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .message-bubble table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
 .message-bubble th, .message-bubble td { border: 1px solid var(--line); padding: 6px 10px; }
+.source-item a, .source-item small { display: block; }
+.source-item small { margin: 5px 0; font-size: 11px; line-height: 1.5; }
+[data-theme="dark"] .source-item a { color: #a9dec2; }
+.source-item a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
