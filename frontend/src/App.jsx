@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
+import { AnswerMarkdown } from "./lib/answer-markdown.js";
 import {
   ArrowUp,
   BookMarked,
@@ -340,7 +340,7 @@ function Message({ message }) {
       <div className="message-column">
         <div className="message-author">{assistant ? "Warisan" : "Anda"}</div>
         <div className="message-bubble">
-          {assistant ? <ReactMarkdown>{message.content}</ReactMarkdown> : <p>{message.content}</p>}
+          {assistant ? <AnswerMarkdown>{message.content}</AnswerMarkdown> : <p>{message.content}</p>}
         </div>
         {assistant && message.meta && (
           <>

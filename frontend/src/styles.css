@@ -519,3 +519,8 @@ button:focus-visible, textarea:focus-visible {
 
 .source-item a { color: var(--accent, #26766f); overflow-wrap: anywhere; text-decoration: underline; }
 .source-item > div { min-width: 0; }
+
+.message-bubble a { color: inherit; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.message-bubble a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.message-bubble table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+.message-bubble th, .message-bubble td { border: 1px solid var(--line); padding: 6px 10px; }
