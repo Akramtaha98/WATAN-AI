@@ -1,0 +1,19 @@
+{
+  "url": "https://warisanproject-5wgji1qad-akramtaha98s-projects.vercel.app",
+  "cases": [
+    {
+      "case": "followup",
+      "http": "200",
+      "events": "event: status\ndata: {\"status\":\"processing\"}\n\nevent: delta\ndata: {\"text\":\"1. Ali ialah seorang guru.\\n2. Bahasa Melayu ialah bahasa kebangsaan.\\n3. Vitamin C adalah baik un\"}\n\nevent: delta\ndata: {\"text\":\"tuk kesihatan.\\n4. Hadiah itu adalah untuk ibu.\\n\\nRujukan: https://prpm.dbp.gov.my/Cari1?d=175768&\"}\n\nevent: delta\ndata: {\"text\":\"keyword=ialah+dan+adalah\"}\n\nevent: result\ndata: {\"api_version\":\"1\",\"answer_mode\":\"research\",\"search_performed\":true,\"answer\":\"1. Ali ialah seorang guru.\\n2. Bahasa Melayu ialah bahasa kebangsaan.\\n3. Vitamin C adalah baik untuk kesihatan.\\n4. Hadiah itu adalah untuk ibu.\\n\\nRujukan: https://prpm.dbp.gov.my/Cari1?d=175768&keyword=ialah+dan+adalah\",\"question\":\"Berikan dua contoh untuk setiap satu\",\"conversation_id\":null,\"model\":\"reviewed-rules-v2\",\"provider\":\"warisan-rag\",\"retrieval_method\":\"reviewed_dbp_rules\",\"cached\":false,\"cache_similarity\":null,\"insufficient_context\":false,\"top_score\":null,\"intent\":\"DBP_GRAMMAR_FLOW\",\"resolved_question\":\"Berikan dua contoh untuk setiap satu; istilah yang dimaksudkan: \\\"ialah\\\", \\\"adalah\\\".\",\"response_time_ms\":38.4,\"dataset_mode\":\"dbp-chroma\",\"fallback_used\":false,\"sources\":[{\"index\":1,\"title\":\"Kata pemeri ialah dan adalah\",\"reference_type\":\"direct\",\"record_id\":\"reviewed-0\",\"url\":\"https://prpm.dbp.gov.my/Cari1?d=175768&keyword=ialah+dan+adalah\",\"excerpt\":\"Ialah hadir di hadapan frasa nama; adalah hadir di hadapan frasa adjektif atau frasa sendi nama, bukan frasa nama atau frasa kerja. Contoh: Ali ialah seorang guru. Bahasa Melayu ialah bahasa kebangsaan. Vitamin C adalah baik untuk kesihatan. Hadiah itu adalah untuk ibu. 'Kejayaan adalah hasil usaha' tidak mengikuti aturan ini; gunakan 'Kejayaan ialah hasil usaha'.\",\"kind\":\"rule\",\"score\":1,\"preview\":\"Ialah hadir di hadapan frasa nama; adalah hadir di hadapan frasa adjektif atau frasa sendi nama, bukan frasa nama atau frasa kerja. Contoh: Ali ialah seorang guru. Bahasa Melayu ialah bahasa kebangsaan. Vitamin C adalah baik untuk kesihatan. Hadiah itu adalah untuk ibu. 'Kejayaan adalah hasil usaha' tidak mengikuti aturan ini; gunakan 'Kejayaan ialah hasil usaha'.\",\"category\":\"rule\"}],\"context_count\":1,\"quality_score\":null,\"quality_label\":\"\",\"quality_breakdown\":null,\"evaluation_note\":\"\",\"used_hyde\":false,\"expanded\":false,\"question_type\":\"DBP_GRAMMAR_FLOW\",\"thinking_mode\":\"direct\",\"reasoning_depth\":\"standard\",\"reasoning_requested\":false,\"feedback_memory_used\":0}\n\n",
+      "curl_exit": 0
+    },
+    {
+      "case": "vision_disabled",
+      "http": "200",
+      "events": "event: status\ndata: {\"status\":\"processing\"}\n\nevent: error\ndata: {\"status\":503,\"detail\":\"Perkhidmatan belum tersedia. Sila cuba lagi sebentar.\"}\n\n",
+      "curl_exit": 0
+    }
+  ],
+  "vision_live": false,
+  "note": "Image inference is intentionally unavailable until H200 vision service is deployed."
+}

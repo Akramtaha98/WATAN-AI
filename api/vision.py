@@ -66,7 +66,10 @@ def normalize_image(data_url: str) -> str:
                 if getattr(source, 'n_frames', 1) != 1:
                     raise ImageInputError('Gunakan satu imej pegun.')
                 image = ImageOps.exif_transpose(source).convert('RGB')
-                image.thumbnail((2048, 2048))
+                # Bound visual-token cost as well as compressed file size.
+                scale = min(1.0, 2048 / image.width, 2048 / image.height,
+                            (1_000_000 / (image.width * image.height)) ** 0.5)
+                image = image.resize((max(1, int(image.width * scale)), max(1, int(image.height * scale))))
                 output = io.BytesIO()
                 image.save(output, format='JPEG', quality=90)
         if output.tell() > MAX_IMAGE_BYTES:

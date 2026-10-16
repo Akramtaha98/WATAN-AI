@@ -109,3 +109,9 @@ def test_body_size_limit_counts_actual_stream_not_only_header():
     with TestClient(app) as client:
         response=client.post('/api/chat',headers={'X-Gateway-Token':'test'},content=iter([b'x'*20000,b'x'*20000]))
         assert response.status_code==413
+
+
+def test_normalized_visual_tokens_are_bounded_even_for_compressible_images():
+    result=normalize_image(image_url(size=(3500,3000)))
+    with Image.open(io.BytesIO(base64.b64decode(result.split(',')[1]))) as image:
+        assert image.width*image.height<=1_000_000 and max(image.size)<=2048

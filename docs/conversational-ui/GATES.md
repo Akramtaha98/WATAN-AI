@@ -11,6 +11,6 @@ Scope: implement responsive Malaysian chat design, bounded vision inputs, valida
   EXPECT: UI_CHECKS_OK
   EVIDENCE: checks.json; gateway/frontend tests and production build succeeded.
 - [x] G3: Desktop/mobile, light/dark, composer and timer are visually checked with saved screenshots.
-  EVIDENCE: screenshots/; desktop light/dark, 390x844 mobile light/dark, file chooser and removable preview, default image summary, real 0.2s timer and final SSE answer observed against labelled UI fixture. Viewport restored.
+  EVIDENCE: screenshots/; desktop light/dark, 390x844 mobile light/dark, file chooser and removable preview, default image summary, real 0.2s timer and final SSE answer observed against labelled UI fixture. Viewport restored. Actual public frontend and live stream/error vectors verified; see REPORT.md and live-gateway.json.
 - [x] G4: Integration documentation names exact setup steps and accurately reports live vision model/deployment limitations.
   EVIDENCE: INTEGRATION.md documents React/Vite files, exact private vision setup, optional model and GPU budget, deployment/tests, bounded streaming and unverified live vision accuracy.

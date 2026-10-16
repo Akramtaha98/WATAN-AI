@@ -8,7 +8,7 @@ The repository uses React/Vite, plain CSS and a Vercel Node gateway; no Next.js 
 - `frontend/src/conversational.css`: hibiscus accents, subtle geometric songket texture, warm light/deep charcoal themes, fixed composer, mobile and reduced-motion styles. Imported after the legacy stylesheet.
 - `frontend/src/lib/api.js` and `stream.js`: optional SSE client with split UTF-8/frame handling, final-result consistency checking, JSON fallback and hidden reasoning blocks. An incomplete stream is never saved as a completed assistant message.
 - `api/chat.js`, `_lib/stream-response.js`: existing same-origin gateway, authentication and rate limits; `stream:true` produces SSE status, delta, result or error events. Text is emitted ONLY after backend validation. No artificial token delays and no unverified token streaming. This improves responsiveness/feedback, but does not reduce model computation time or deliver first answer tokens before evidence verification.
-- `api/vision.py`: one image (JPEG/PNG/WebP), decoded limit 2 MB, max side 4096 pixels and 12 MP total; rejects URLs/SVG/animated files; strips EXIF and normalizes to JPEG at max side 2048. Two bounded private vision calls: answer the actual question/summary using the image, then check that candidate against the same original image. Only the user-facing answer is returned; no OCR or reasoning fields are exposed. The prompt requires comprehension instead of transcription unless explicitly requested. The image path does not automatically search the web, auto-index, write feedback or use semantic cache.
+- `api/vision.py`: one image (JPEG/PNG/WebP), decoded limit 2 MB, max side 4096 pixels and 12 MP total; rejects URLs/SVG/animated files; strips EXIF and normalizes to JPEG at max side 2048 and at most one megapixel (to bound vision-token cost). Two bounded private vision calls: answer the actual question/summary using the image, then check that candidate against the same original image. Only the user-facing answer is returned; no OCR or reasoning fields are exposed. The prompt requires comprehension instead of transcription unless explicitly requested. The image path does not automatically search the web, auto-index, write feedback or use semantic cache.
 - `api/main.py`: optional `image` field, authenticated image route and measured vision capability. `X-Image-Upload: 1` is added only by the server gateway; authenticated image bodies have a bounded 2.9 MB allowance, ordinary requests retain 32 KB. Actual streamed bytes are counted, not just Content-Length. Image responses have `retrieval_source=user_image`, no invented external citations.
 
 A model judging its own answer is NOT independent proof of correct visual interpretation. Blurry text, wrong model configuration, prompt injection and subtle visual errors still need a human-reviewed image benchmark.
@@ -36,7 +36,7 @@ Example using a supported Qwen2.5-VL model (confirm support/options with the ins
 : "${VISION_GPU_MEMORY_FRACTION:?Set a measured GPU fraction without overcommitting the running model}"
 vllm serve Qwen/Qwen2.5-VL-3B-Instruct \
   --host 127.0.0.1 --port 8092 --served-model-name watan-vision \
-  --max-model-len 4096 --limit-mm-per-prompt '{"image":1,"video":0}' \
+  --max-model-len 8192 --limit-mm-per-prompt '{"image":1,"video":0}' \
   --gpu-memory-utilization "$VISION_GPU_MEMORY_FRACTION" \
   --api-key "$VISION_API_KEY"
 ```
