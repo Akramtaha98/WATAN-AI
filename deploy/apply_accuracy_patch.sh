@@ -5,7 +5,7 @@ candidate=/home/akramtaha/wantan-production-candidate
 private_env=/home/akramtaha/.warisan/candidate.env
 python=/home/akramtaha/rag_env/bin/python
 run=/home/akramtaha/.warisan/run
-target=9a61a9e
+target=${1:?Usage: apply_accuracy_patch.sh REVISION}
 cd "$candidate"
 [[ -r "$private_env" && -x "$python" ]] || { echo 'Private configuration/runtime unavailable'; exit 1; }
 [[ -z "$(git status --porcelain)" ]] || { echo 'Candidate has local changes; no update applied'; exit 1; }
@@ -19,11 +19,6 @@ if ! "$python" -c 'import pytest' >/dev/null 2>&1; then
 fi
 old_revision=$(git rev-parse HEAD)
 new_revision=$(git rev-parse "$target^{commit}")
-if [[ "$old_revision" == "$new_revision" ]]; then
-  echo 'Accuracy patch already checked out; inspect readiness before restarting again'
-  curl -fsS --max-time 10 http://127.0.0.1:8501/api/health
-  exit 0
-fi
 api_pid=$(cat "$run/api.pid")
 [[ "$api_pid" =~ ^[0-9]+$ && "$(readlink -f "/proc/$api_pid/cwd")" == "$candidate" ]] || {
   echo 'API identity differs; inspect before changing services'; exit 1;
@@ -51,8 +46,19 @@ rollback() {
 }
 trap rollback ERR
 git checkout --detach "$new_revision"
+"$python" - <<'MODULES'
+import ast
+from pathlib import Path
+expected={'query_contextualizer','system_prompts','post_processor','intent_reranker'}
+module=ast.parse(Path('api/main.py').read_text())
+imports={n.module.rsplit('.',1)[-1] for n in ast.walk(module) if isinstance(n,ast.ImportFrom) and n.module}
+for name in expected:
+    assert Path(f'api/{name}.py').is_file(), name
+assert expected <= imports, expected-imports
+print('V7_MODULE_IMPORTS_OK')
+MODULES
 serving_site=$("$python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
-PYTHONPATH="$serving_site${PYTHONPATH:+:$PYTHONPATH}" "$test_python" -m pytest -q tests/test_response_guards.py tests/test_production_backend.py tests/test_deployment_config.py tests/test_connection_monitor.py
+PYTHONPATH="$serving_site${PYTHONPATH:+:$PYTHONPATH}" "$test_python" -m pytest -q tests/test_rag_quality_v7.py tests/test_response_guards.py tests/test_production_backend.py tests/test_deployment_config.py tests/test_connection_monitor.py
 # Mark a manual API stop so its watchdog cannot race the update.
 api_stopped=1
 WARISAN_ROOT="$candidate" WARISAN_ENV="$private_env" bash deploy/warisan_ctl.sh stop api
@@ -73,7 +79,10 @@ with urllib.request.urlopen('http://127.0.0.1:8501/api/health',timeout=10) as re
     health=json.load(response)
 assert health['status']=='ready' and health['model']=='warisan3', health
 assert health['records'] > 0, health
-print('API_READY',PROMPT_VERSION,'DBP records',health['records'])
+assert health.get('prompt_version') == PROMPT_VERSION == '2026-10-16.grounded-v7', health
+pid=int(Path('/home/akramtaha/.warisan/run/api.pid').read_text().strip())
+assert Path(f'/proc/{pid}').is_dir()
+print('API_READY',PROMPT_VERSION,'PID',pid,'DBP records',health['records'])
 PY
 trap - ERR
 echo 'ACCURACY_PATCH_ACTIVE; existing model, tunnel and private environment preserved'

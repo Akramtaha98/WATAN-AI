@@ -2174,6 +2174,7 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
             bg += [asyncio.create_task(indexer.ingest_loop(stop)),
                    asyncio.create_task(retention.loop(stop)),
                    asyncio.create_task(bm25_refresh())]
+        log.info("PROMPT_VERSION=%s PID=%s", PROMPT_VERSION, os.getpid())
         log.info("WARISAN API ready (dbp=%s, general=%s [%d chunks], web=%s, min_score=%.2f, cache>=%.2f)",
                  s.dbp_model, s.general_model, g.count() if hasattr(g, "count") else 0,
                  "+".join(web.providers) if web.enabled else "off", s.general_min_score, s.cache_threshold)
@@ -2247,7 +2248,8 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
         ready = (vllm_ok and s.dbp_model in models and s.general_model in models and svc.dbp_dense is not None
                  and svc.dbp_dense.count() > 0 and bool(s.gateway_token))
         return JSONResponse(status_code=200 if ready else 503, content={
-                "status": "ready" if ready else "degraded", "api_version": "1", "vllm": vllm_ok, "models": models,
+                "status": "ready" if ready else "degraded", "api_version": "1",
+                "prompt_version": PROMPT_VERSION, "vllm": vllm_ok, "models": models,
                 "model": s.dbp_model, "collection": s.dbp_collection,
                 "records": svc.dbp_dense.count() if svc.dbp_dense else 0,
                 "capabilities": {"translation": True, "jawi": False, "feedback": True},
