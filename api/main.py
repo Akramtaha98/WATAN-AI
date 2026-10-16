@@ -97,6 +97,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, model_validator
 
 from api.grounding import reviewed_rules, dbp_url, VERIFY_SYSTEM, REPAIR_SYSTEM
+from api.response_guards import (ENTITY_GUARD, InvalidResponse, clean_and_validate_response,
+                                 resolve_service_reference, clarification_for)
+VERIFY_SYSTEM += ENTITY_GUARD + '\nFor unspecified or mismatched entities return {"supported":false,"source_ids":[]}.\n'
+REPAIR_SYSTEM += ENTITY_GUARD
 
 log = logging.getLogger("warisan.api")
 
@@ -106,7 +110,7 @@ NOT_FOUND = "Berdasarkan rujukan DBP yang sedia ada, tiada maklumat khusus menge
 # ════════════════════════════════════════════════════════════════════════════
 # 1. Settings
 # ════════════════════════════════════════════════════════════════════════════
-PROMPT_VERSION = "2026-10-16.grounded-v5"     # bump whenever a prompt, router rule or post-processing step changes answers
+PROMPT_VERSION = "2026-10-16.grounded-v6"     # bump whenever a prompt, router rule or post-processing step changes answers
 
 
 @dataclass(frozen=True)
@@ -1337,7 +1341,10 @@ class VLLMClient:
                     raise LLMError(f"vLLM {r.status_code}: {r.text[:200]}")
                 if r.status_code >= 400:                  # 4xx will not improve on retry (e.g. unknown adapter)
                     raise LLMError(f"vLLM {r.status_code}: {r.text[:200]}")
-                text = strip_think(r.json()["choices"][0]["message"]["content"] or "")
+                choice = r.json()["choices"][0]
+                if choice.get("finish_reason") != "stop":
+                    raise LLMError("completion did not finish normally")
+                text = strip_think(choice["message"]["content"] or "")
                 if not text:
                     raise LLMError("empty completion after stripping <think>")
                 return text
@@ -1419,7 +1426,7 @@ DBP_SYSTEM_COMPACT = (
     WARISAN_PERSONA + "\n" + DBP_EXPERT_PERSONA + "\n\n" + _DBP_CONTENT_RULES + "\n"
     "5. Mulakan dengan jawapan yang langsung pada ayat pertama; gunakan senarai bernombor untuk huraian."
 )
-DBP_PROMPTS = {"full": DBP_SYSTEM, "compact": DBP_SYSTEM_COMPACT, "minimal": DBP_SYSTEM_MINIMAL}
+DBP_PROMPTS = {"full": DBP_SYSTEM + ENTITY_GUARD, "compact": DBP_SYSTEM_COMPACT + ENTITY_GUARD, "minimal": DBP_SYSTEM_MINIMAL + ENTITY_GUARD}
 
 GENERAL_SYSTEM = (
     DBP_EXPERT_PERSONA + "\n\n" + BAKU_RULES + "\n" + RESPONSE_TEMPLATE + "\n\n"
@@ -1550,7 +1557,7 @@ class ChatResponse(BaseModel):
     response_time_ms: float
     source: str = "generated"                    # semantic_cache | exact_cache | generated
     cache_similarity: Optional[float] = None
-    insufficient_context: bool = False           # local store too weak -> live web search was attempted
+    insufficient_context: bool = False           # FINAL evidence insufficient; not a local-retrieval diagnostic
     max_dense_score: Optional[float] = None      # best cosine similarity in the general collection
     contexts: list[dict] = []
     # ---- response contract v1 (derived below; the fields above are kept for older clients) ----
@@ -1847,7 +1854,7 @@ class RagService:
         if not results:
             return None
         hits = [Hit(f"web{i}", r.text, "web", 0.0, title=r.title, url=r.url) for i, r in enumerate(results, 1)]
-        msgs = build_messages(WEB_SYSTEM, q, hits, s.web_snippet_chars)
+        msgs = build_messages(WEB_SYSTEM + ENTITY_GUARD, q, hits, s.web_snippet_chars)
         answer, used = await self.llm.chat([s.web_model, s.general_model], msgs, False)
         answer = clean_answer(answer)
         if answer != NOT_FOUND:
@@ -1871,7 +1878,7 @@ class RagService:
         hits, src, max_dense = await self._retrieve_general(q, q_emb)
         if not hits or max_dense < s.general_min_score or year_unsupported(q, hits):
             return None
-        msgs = build_messages(GENERAL_SYSTEM, q, hits, s.max_ctx_chars)
+        msgs = build_messages(GENERAL_SYSTEM + ENTITY_GUARD, q, hits, s.max_ctx_chars)
         answer, used = await self.llm.chat([s.general_model], msgs, False)
         answer = clean_answer(answer)
         if answer == NOT_FOUND:
@@ -1912,7 +1919,7 @@ class RagService:
                 g = await self._web_fallback(q, dbp_flow=False, max_score=max_dense)
                 return g or Generated(NOT_FOUND, "none", "none", [h.public() for h in hits], cacheable=False,
                                       insufficient=True, max_score=max_dense)
-            msgs = build_messages(GENERAL_SYSTEM, q, hits, s.max_ctx_chars)
+            msgs = build_messages(GENERAL_SYSTEM + ENTITY_GUARD, q, hits, s.max_ctx_chars)
             models, thinking = [s.general_model], False                    # fast path, no reasoning
         answer, used = await self.llm.chat(models, msgs, thinking)
         answer = clean_answer(answer)
@@ -1937,7 +1944,10 @@ class RagService:
                       (intent is not Intent.DBP_GRAMMAR_FLOW or dbp_url(c["url"]))]
         if not candidates:
             return dataclasses.replace(g, answer=NOT_FOUND, contexts=[], cacheable=False, insufficient=True)
-        answer = _CITE_RE.split(g.answer)[0].strip()
+        try:
+            answer = clean_and_validate_response(_CITE_RE.split(g.answer)[0].strip())
+        except InvalidResponse:
+            return dataclasses.replace(g, answer=NOT_FOUND, contexts=[], cacheable=False, insufficient=True)
         if not self.s.answer_verification:
             return dataclasses.replace(g, answer=NOT_FOUND, contexts=[], cacheable=False, insufficient=True)
         for attempt in range(2):
@@ -1978,12 +1988,19 @@ class RagService:
                             "> " + text.replace("\n", "\n> ") for text in excerpts)
                     if self.indexer and g.retrieval_source == "live_web_search" and not _TIME_SENSITIVE_RE.search(q):
                         self.indexer.schedule_web(q, [WebResult(c.get("title", ""), c["url"], c.get("snippet", "")) for c in supported])
-                    return dataclasses.replace(g, answer=set_citation(answer, hits), contexts=supported)
+                    try:
+                        answer = clean_and_validate_response(answer)
+                    except InvalidResponse:
+                        break
+                    return dataclasses.replace(g, answer=set_citation(answer, hits), contexts=supported, insufficient=False)
                 if attempt == 0:
                     answer, used = await self.llm.chat([self.s.dbp_model, self.s.general_model], [
                         {"role": "system", "content": REPAIR_SYSTEM},
                         {"role": "user", "content": payload}], False)
-                    answer = clean_answer(answer)
+                    try:
+                        answer = clean_and_validate_response(clean_answer(answer))
+                    except InvalidResponse:
+                        break
                     g = dataclasses.replace(g, model_used=used)
                     if answer == NOT_FOUND:
                         break
@@ -2014,6 +2031,15 @@ class RagService:
         t0 = time.perf_counter()
         q = " ".join(req.question.split())
         original_q, resolved_q = q, ""
+        history = sanitize_history(req.history)
+        entity_question = resolve_service_reference(q, history)
+        if entity_question is None:
+            return ChatResponse(answer=clarification_for(q), intent="clarify", model_used="none",
+                                retrieval_source="none", insufficient_context=True, contexts=[],
+                                conversation_id=req.conversation_id,
+                                response_time_ms=round((time.perf_counter() - t0) * 1000, 1))
+        if entity_question != q:
+            q = resolved_q = entity_question
         if re.search(r"\bjawi\b", q, re.I):
             return ChatResponse(answer="Penukaran Jawi belum disokong dengan pengesahan yang mencukupi. Sila rujuk ejaan Jawi dalam PRPM DBP.",
                 intent="unsupported", model_used="none", retrieval_source="none", insufficient_context=True,
@@ -2068,6 +2094,8 @@ class RagService:
             try:
                 g = await self._generate(intent, q, q_emb, mode)
                 g = await self._validate_generated(q, g, intent, deep=req.reasoning_mode == "deep")
+                if g.insufficient:
+                    g = dataclasses.replace(g, answer=NOT_FOUND, contexts=[], cacheable=False)
                 if mode:
                     g = dataclasses.replace(g, cacheable=False)      # A/B probes never enter the cache
                 fut.set_result(g)
