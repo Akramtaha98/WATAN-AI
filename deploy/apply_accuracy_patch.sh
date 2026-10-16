@@ -83,9 +83,9 @@ assert health.get('prompt_version') == PROMPT_VERSION == '2026-10-16.grounded-v7
 pid=int(Path('/home/akramtaha/.warisan/run/api.pid').read_text().strip())
 assert Path(f'/proc/{pid}').is_dir()
 assert pid != int(sys.argv[1]), 'API PID did not change'
-assert health.get('release_build') == '2026-10-16.v7-calibration-1', health
+assert health.get('release_build') == '2026-10-16.v7-calibration-2', health
 log=Path('/home/akramtaha/.warisan/logs/api.log').read_text(errors='replace')
-assert f'RELEASE_BUILD=2026-10-16.v7-calibration-1 PID={pid}' in log, 'Current PID startup version missing from log'
+assert f'RELEASE_BUILD=2026-10-16.v7-calibration-2 PID={pid}' in log, 'Current PID startup version missing from log'
 print('API_READY',PROMPT_VERSION,'BUILD',health['release_build'],'PID',pid,'DBP records',health['records'])
 PY
 trap - ERR

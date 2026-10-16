@@ -120,7 +120,7 @@ NOT_FOUND = "Berdasarkan rujukan DBP yang sedia ada, tiada maklumat khusus menge
 # ════════════════════════════════════════════════════════════════════════════
 # 1. Settings
 # ════════════════════════════════════════════════════════════════════════════
-RELEASE_BUILD = "2026-10-16.v7-calibration-1"
+RELEASE_BUILD = "2026-10-16.v7-calibration-2"
 PROMPT_VERSION = "2026-10-16.grounded-v7"     # bump whenever a prompt, router rule or post-processing step changes answers
 
 
@@ -2124,7 +2124,10 @@ class RagService:
                 g = await self._generate(intent, q, q_emb, mode)
                 g = await self._validate_generated(q, g, intent, deep=req.reasoning_mode == "deep")
                 if g.insufficient:
-                    g = dataclasses.replace(g, answer=NOT_FOUND, contexts=[], cacheable=False)
+                    # Keep the exact controlled attribute refusal while discarding
+                    # every factual candidate that failed the final barrier.
+                    refusal = INFORMATION_NOT_SPECIFIED if g.answer == INFORMATION_NOT_SPECIFIED else NOT_FOUND
+                    g = dataclasses.replace(g, answer=refusal, contexts=[], cacheable=False)
                 if mode:
                     g = dataclasses.replace(g, cacheable=False)      # A/B probes never enter the cache
                 fut.set_result(g)

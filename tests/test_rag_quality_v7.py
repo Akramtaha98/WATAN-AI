@@ -514,3 +514,14 @@ def test_missing_service_still_halts_before_official_fetch(monkeypatch):
     result=asyncio.run(svc.chat(ChatRequest(question='Apakah syarat perkhidmatan ini?')))
     assert result.intent=='clarify' and result.answer.startswith('Perkhidmatan yang manakah')
     assert not result.sources and fetch.await_count==0
+
+
+@pytest.mark.parametrize('query', [
+    "Apakah nombor ISBN dan edisi ke-99 buku rujukan bagi aturan 'ialah' dan 'adalah'?",
+    'Berapakah caj tambahan pemprosesan kuantum untuk permohonan Pasport Malaysia?',
+])
+def test_final_chat_barrier_preserves_exact_attribute_refusal(query):
+    svc=service(Model([NOT_FOUND]))
+    result=asyncio.run(svc.chat(ChatRequest(question=query)))
+    assert result.answer==INFORMATION_NOT_SPECIFIED
+    assert result.insufficient_context and not result.contexts
