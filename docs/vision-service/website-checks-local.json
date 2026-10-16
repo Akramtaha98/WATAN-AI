@@ -1,0 +1,11 @@
+{
+  "cwd": "/Users/akramtaha/Work/Project/Warisan/tmp/wantan-production-repair",
+  "shell": "/bin/zsh",
+  "command": "/private/tmp/wantan-prod-venv/bin/python -m pytest -q tests/test_multimodal.py tests/test_rag_quality_v7.py tests/test_response_guards.py tests/test_production_backend.py tests/test_deployment_config.py tests/test_connection_monitor.py tests/test_vision_service.py && npm run verify && bash -n deploy/activate_vision.sh && npm run verify:repository && echo WEBSITE_LOCAL_CHECKS_OK",
+  "exit": 0,
+  "expect": "WEBSITE_LOCAL_CHECKS_OK",
+  "matched": true,
+  "output_sha256": "50ba3445203c85c93dd04ee331e50fa3e99af3079de7f798971c48bdc129fb1e",
+  "output_bytes": 12587,
+  "path_sha256": "4c7356b7369fb13276b6c46cd8dbb4dfaaeea14dd8c9e73b65b0a806ba31c98f"
+}

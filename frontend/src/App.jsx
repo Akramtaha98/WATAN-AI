@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnswerMarkdown } from "./lib/answer-markdown.js";
+import { validateImageDimensions } from "./lib/image-input.js";
 import {
   ArrowUp,
   Paperclip,
@@ -567,9 +568,18 @@ export default function App() {
       const dataUrl = await new Promise((resolve, reject) => {
         const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(file);
       });
+      const dimensions = await new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve([image.naturalWidth, image.naturalHeight]);
+        image.onerror = () => reject(new Error("Imej tidak dapat dibaca."));
+        image.src = dataUrl;
+      });
+      validateImageDimensions(...dimensions);
       if (uploadVersion.current !== version) return;
       setAttachment({ dataUrl, preview:URL.createObjectURL(file), name:file.name });
-    } catch { setUploadError("Imej tidak dapat dibaca. Sila cuba semula."); }
+    } catch (error) {
+      if (uploadVersion.current === version) setUploadError(error.message || "Imej tidak dapat dibaca. Sila cuba semula.");
+    }
   }
 
   async function submitQuestion(forcedQuestion, appendUser = true, forceDeepThinking = deepThinking, imageOverride = undefined) {

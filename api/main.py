@@ -121,7 +121,7 @@ NOT_FOUND = "Berdasarkan rujukan DBP yang sedia ada, tiada maklumat khusus menge
 # ════════════════════════════════════════════════════════════════════════════
 # 1. Settings
 # ════════════════════════════════════════════════════════════════════════════
-RELEASE_BUILD = "2026-10-17.multimodal-ui-1"
+RELEASE_BUILD = "2026-10-17.multimodal-ui-2"
 PROMPT_VERSION = "2026-10-16.grounded-v7"     # bump whenever a prompt, router rule or post-processing step changes answers
 
 

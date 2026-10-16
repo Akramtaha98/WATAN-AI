@@ -8,7 +8,7 @@ The repository uses React/Vite, plain CSS and a Vercel Node gateway; no Next.js 
 - `frontend/src/conversational.css`: hibiscus accents, subtle geometric songket texture, warm light/deep charcoal themes, fixed composer, mobile and reduced-motion styles. Imported after the legacy stylesheet.
 - `frontend/src/lib/api.js` and `stream.js`: optional SSE client with split UTF-8/frame handling, final-result consistency checking, JSON fallback and hidden reasoning blocks. An incomplete stream is never saved as a completed assistant message.
 - `api/chat.js`, `_lib/stream-response.js`: existing same-origin gateway, authentication and rate limits; `stream:true` produces SSE status, delta, result or error events. Text is emitted ONLY after backend validation. No artificial token delays and no unverified token streaming. This improves responsiveness/feedback, but does not reduce model computation time or deliver first answer tokens before evidence verification.
-- `api/vision.py`: one image (JPEG/PNG/WebP), decoded limit 2 MB, max side 4096 pixels and 12 MP total; rejects URLs/SVG/animated files; strips EXIF and normalizes to JPEG at max side 2048 and at most one megapixel (to bound vision-token cost). Two bounded private vision calls: answer the actual question/summary using the image, then check that candidate against the same original image. Only the user-facing answer is returned; no OCR or reasoning fields are exposed. The prompt requires comprehension instead of transcription unless explicitly requested. The image path does not automatically search the web, auto-index, write feedback or use semantic cache.
+- `api/vision.py`: one image (JPEG/PNG/WebP), decoded limit 2 MB, minimum 224 pixels per side before and after normalization, max side 4096 pixels and 12 MP total; rejects URLs/SVG/animated files; strips EXIF and normalizes to JPEG at max side 2048 and at most one megapixel (to bound vision-token cost). Two bounded private vision calls: answer the actual question/summary using the image, then check that candidate against the same original image. Only the user-facing answer is returned; no OCR or reasoning fields are exposed. The prompt requires comprehension instead of transcription unless explicitly requested. The image path does not automatically search the web, auto-index, write feedback or use semantic cache.
 - `api/main.py`: optional `image` field, authenticated image route and measured vision capability. `X-Image-Upload: 1` is added only by the server gateway; authenticated image bodies have a bounded 2.9 MB allowance, ordinary requests retain 32 KB. Actual streamed bytes are counted, not just Content-Length. Image responses have `retrieval_source=user_image`, no invented external citations.
 
 A model judging its own answer is NOT independent proof of correct visual interpretation. Blurry text, wrong model configuration, prompt injection and subtle visual errors still need a human-reviewed image benchmark.
@@ -28,20 +28,7 @@ Use your local Python environment instead of the H200 path when running locally.
 
 The current Qwen3-14B text model cannot interpret images. Keep its port 8091 and model process running. Audit `nvidia-smi` and existing allocations first. Provision a supported vision model in a separate process/service; this feature does not download weights or reserve GPU resources automatically.
 
-Example using a supported Qwen2.5-VL model (confirm support/options with the installed vLLM version):
-
-```bash
-# Supply these privately after measuring available GPU capacity.
-: "${VISION_API_KEY:?Set the private vision service key}"
-: "${VISION_GPU_MEMORY_FRACTION:?Set a measured GPU fraction without overcommitting the running model}"
-vllm serve Qwen/Qwen2.5-VL-3B-Instruct \
-  --host 127.0.0.1 --port 8092 --served-model-name watan-vision \
-  --max-model-len 8192 --limit-mm-per-prompt '{"image":1,"video":0}' \
-  --gpu-memory-utilization "$VISION_GPU_MEMORY_FRACTION" \
-  --api-key "$VISION_API_KEY"
-```
-
-Run this under your persistent supervisor/service manager after a model smoke test. Configure provider request logging to avoid storing private image prompts. Do not enable local-file media paths or publish port 8092. See [official vLLM image payload documentation](https://docs.vllm.ai/en/stable/features/multimodal_inputs/) and [Qwen2.5-VL recipe](https://recipes.vllm.ai/Qwen/Qwen2.5-VL-7B-Instruct).
+The dedicated launcher is documented in [vision service setup](../vision-service/README.md). Use that supervisor on this H200: the existing text watchdog matches `vllm serve` broadly, so a second CLI process risks accidental adoption. The launcher uses the installed vLLM module entry, isolates GPU 1 by UUID and keeps its API key out of command arguments. It also includes the vLLM environment in PATH and checks Ninja before starting.
 
 ## 3. Configure the API privately
 
@@ -59,7 +46,7 @@ The shared gateway secret stays server-side. Empty `VISION_MODEL` keeps image up
 
 Fetch/check out the tested feature revision in the clean isolated H200 candidate, preserving the private overlay, database and original deployment. Install the two application dependencies above. Use the repository's `deploy/apply_accuracy_patch.sh REVISION` controlled API-only updater: it runs the tests, checks the module imports, gracefully stops/starts the API and asserts the new PID, actual runtime build and matching startup log, rolling back on failure. It does not provision or restart the model/tunnel.
 
-Expected prompt version: `2026-10-16.grounded-v7`; feature build: `2026-10-17.multimodal-ui-1`. Do not run the earlier calibration-only bundle to install these features. A safe rolling second API instance is unavailable while both would write the same Chroma directory.
+Expected prompt version: `2026-10-16.grounded-v7`; feature build: `2026-10-17.multimodal-ui-2`. Do not run the earlier calibration-only bundle to install these features. A safe rolling second API instance is unavailable while both would write the same Chroma directory.
 
 ## 5. Deploy frontend and test the real chain
 

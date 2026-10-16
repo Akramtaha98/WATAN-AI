@@ -14,7 +14,7 @@ from api.main import create_app, Settings
 from tests.test_production_backend import Embed, Model, Retriever
 
 
-def image_url(fmt='PNG', size=(40,40)):
+def image_url(fmt='PNG', size=(320,320)):
     out=io.BytesIO();Image.new('RGB',size,'white').save(out,format=fmt)
     return 'data:image/'+{'PNG':'png','JPEG':'jpeg','WEBP':'webp'}[fmt]+';base64,'+base64.b64encode(out.getvalue()).decode()
 
@@ -24,7 +24,16 @@ def test_images_are_decoded_and_normalized_without_metadata(fmt):
     result=normalize_image(image_url(fmt))
     assert result.startswith('data:image/jpeg;base64,')
     with Image.open(io.BytesIO(base64.b64decode(result.split(',')[1]))) as image:
-        assert image.size==(40,40) and not image.getexif()
+        assert image.size==(320,320) and not image.getexif()
+
+
+@pytest.mark.parametrize('size',[(64,64),(223,448),(448,223),(224,4096)])
+def test_small_or_too_narrow_images_rejected(size):
+    with pytest.raises(ImageInputError):normalize_image(image_url(size=size))
+
+
+def test_minimum_supported_size_accepted():
+    normalize_image(image_url(size=(224,224)))
 
 
 @pytest.mark.parametrize('value',[
@@ -109,6 +118,18 @@ def test_body_size_limit_counts_actual_stream_not_only_header():
     with TestClient(app) as client:
         response=client.post('/api/chat',headers={'X-Gateway-Token':'test'},content=iter([b'x'*20000,b'x'*20000]))
         assert response.status_code==413
+
+
+def test_tiny_image_returns_422_without_calling_the_vision_provider():
+    s=Settings(gateway_token='test',vision_model='vision',web_search_enabled=False,
+               cache_path='',rules_path='',kg_path='',live_jsonl_path='')
+    app=create_app(s,embedder=Embed(),llm=Model(),dbp_dense=Retriever(),general=types.SimpleNamespace(ok=False))
+    with TestClient(app) as client:
+        app.state.vision.http.post=AsyncMock(side_effect=AssertionError('Tiny image must never reach inference'))
+        response=client.post('/api/chat',headers={'X-Gateway-Token':'test','X-Image-Upload':'1'},
+                             json={'question':'Apakah warna imej?','image':image_url(size=(64,64))})
+        assert response.status_code==422 and '224' in response.json()['detail']
+        app.state.vision.http.post.assert_not_called()
 
 
 def test_normalized_visual_tokens_are_bounded_even_for_compressible_images():
