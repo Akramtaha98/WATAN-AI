@@ -1,0 +1,12 @@
+{
+  "evidence_source": "User-pasted H200 activation output",
+  "commit": "3025134",
+  "prompt_version": "2026-10-16.grounded-v7",
+  "release_build": "2026-10-17.multimodal-ui-3",
+  "api_pid": 1504481,
+  "native_tests_passed": 152,
+  "native_warnings": 1,
+  "warning": "Starlette TestClient deprecated AnyIO alias; test-only warning",
+  "backend_cases_passed": 6,
+  "activation_marker": "VISION_WEBSITE_BACKEND_ACTIVE"
+}

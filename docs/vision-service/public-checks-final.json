@@ -1,0 +1,52 @@
+{
+  "endpoint": "https://warisanproject-gwgjxeo94-akramtaha98s-projects.vercel.app",
+  "scope": "Controlled synthetic-document integration checks; real-world accuracy not certified",
+  "passed": true,
+  "cases": [
+    {
+      "id": "health-with-vision",
+      "http_status": 200,
+      "pass": true
+    },
+    {
+      "id": "malay-document",
+      "http_status": 200,
+      "pass": true,
+      "answer": "Anda perlu membawa kad pelajar untuk meminjam buku.",
+      "insufficient_context": false,
+      "seconds": 2.43,
+      "expected_phrase": "kad pelajar",
+      "fixture_type": "synthetic"
+    },
+    {
+      "id": "arabic-document",
+      "http_status": 200,
+      "pass": true,
+      "answer": "يجب أن أحضر بطاقة الطالب لاستعارة الكتب.",
+      "insufficient_context": false,
+      "seconds": 2.14,
+      "expected_phrase": "بطاقة الطالب",
+      "fixture_type": "synthetic"
+    },
+    {
+      "id": "missing-fee",
+      "http_status": 200,
+      "pass": true,
+      "answer": "Tidak ada yuran keahlian yang disebutkan.",
+      "insufficient_context": true,
+      "seconds": 2.71,
+      "expected_phrase": null,
+      "fixture_type": "synthetic"
+    },
+    {
+      "id": "tiny-image-rejected",
+      "http_status": 422,
+      "pass": true
+    },
+    {
+      "id": "text-chat",
+      "http_status": 200,
+      "pass": true
+    }
+  ]
+}
