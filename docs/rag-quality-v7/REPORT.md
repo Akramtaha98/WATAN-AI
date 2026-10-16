@@ -20,6 +20,7 @@ All checks explicitly executed in the recorded /bin/zsh workspace environment. E
 - Full Python regression suite: 109 passed (61 new cases + 48 prior).
 - Gateway: 23 passed. Frontend: 23 passed. Total distinct automated cases: 155.
 - Frontend production build and repository checks passed.
+- GitHub Production regression checks (38913568673) and Repository checks (38913568642) succeeded at functional revision 3475dab. The production workflow uses Python 3.12 / Node 22 and includes real isolated Chroma/SQLite recovery checks. See evidence/ci.json.
 - Negative controls cover changed example counts, invented entities/years, malformed JSON/source IDs, unavailable/timeout/cancelled rewrite, dropped example operation, missing user context, lost negation/proper-name case/qualifiers, wrong archive questions, unsupported editions, definition-only administrative evidence, unofficial/lookalike sources, incomplete subtasks and invalid example quotas. Positive controls prove the reported follow-up reaches embeddings with the standalone topic and returns all four existing grammar examples, and that supported official document items pass the integrated handler.
 
 Acceptance: G1–G4 met; 0 unmet, 0 abandoned within this deliverable scope. Gate-checker approval/command execution was not delegated to repository text; checks were inspected and run explicitly. Status-only parsing never executes checks.

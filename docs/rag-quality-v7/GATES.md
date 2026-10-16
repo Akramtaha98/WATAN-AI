@@ -3,6 +3,8 @@ OWNS: api/**, tests/**, docs/rag-quality-v7/**, .github/workflows/**
 
 Scope: Deliver typed, tested Python modules integrated with the existing async vLLM/FastAPI pipeline and document the Vercel access-setting change; do not change project protection or claim live activation.
 
+Run ledger tooling from the repository root with --root . --cwd .; the recorded checks used that root explicitly.
+
 - [x] G1: Contextualization resolves the reported follow-up before retrieval, preserves task/count/entities, and fails closed on unsupported rewrites.
   CHECK: /private/tmp/wantan-prod-venv/bin/python -m pytest -q tests/test_rag_quality_v7.py -k contextual
   EXPECT: /passed/
