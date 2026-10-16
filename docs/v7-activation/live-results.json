@@ -1,0 +1,35 @@
+{
+  "timestamp": "2026-10-16T15:11:33.443050+00:00",
+  "running_version": "2026-10-16.grounded-v7",
+  "anonymous_preview_http": 200,
+  "backend_unauth_http": 401,
+  "cases": [
+    {
+      "case": "followup",
+      "http": 200,
+      "pass": true,
+      "answer": "1. Ali ialah seorang guru.\n2. Bahasa Melayu ialah bahasa kebangsaan.\n3. Vitamin C adalah baik untuk kesihatan.\n4. Hadiah itu adalah untuk ibu.\n\nRujukan: https://prpm.dbp.gov.my/Cari1?d=175768&keyword=ialah+dan+adalah",
+      "sources": [
+        "https://prpm.dbp.gov.my/Cari1?d=175768&keyword=ialah+dan+adalah"
+      ]
+    },
+    {
+      "case": "passport",
+      "http": 200,
+      "pass": false,
+      "answer": "Berdasarkan rujukan DBP yang sedia ada, tiada maklumat khusus mengenai soalan ini.",
+      "sources": []
+    },
+    {
+      "case": "reference",
+      "http": 200,
+      "pass": false,
+      "answer": "Berdasarkan rujukan DBP yang sedia ada, tiada maklumat khusus mengenai soalan ini.",
+      "sources": []
+    }
+  ],
+  "production_ready": false,
+  "native_pytest": "Awaiting H200 execution output",
+  "api_pid": "Awaiting H200 execution output",
+  "dbp_citation_http": 200
+}

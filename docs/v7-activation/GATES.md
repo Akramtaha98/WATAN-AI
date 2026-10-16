@@ -7,8 +7,8 @@ Scope: activate v7 on H200, expose public preview and verify three live answer c
   EXPECT: LOCAL_RELEASE_CHECKS_OK
   EVIDENCE: local-check.json; 109 passed, Bash syntax validated.
 - [ ] G2: H200 runs v7 with measured API PID, native tests and unchanged vLLM/tunnel.
-  EVIDENCE: pending
+  EVIDENCE: live-results.json confirms ready v7 through the existing port forward. Native pytest/PID/operator transcript pending; gate remains unmet.
 - [x] G3: Anonymous visitors can reach the preview without Vercel sign-in.
   EVIDENCE: protection.json; authenticated project PATCH then anonymous curl HTTP 200, no redirect.
 - [ ] G4: Live follow-up, passport documents and evidence tests pass with reviewed source support.
-  EVIDENCE: pending
+  EVIDENCE: live-results.json and REPORT.md; one passes, two abstain. Gate FAILS.
