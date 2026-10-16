@@ -71,12 +71,12 @@ def test_reviewed_rules_retrieve_each_part_without_general_noise():
 
 
 def test_validation_repairs_then_rechecks_and_returns_only_supported_sources():
-    model = Model(['{"supported":false,"source_ids":[]}', 'Ejaan yang betul ialah ditulis.', '{"supported":true,"source_ids":["r"]}'])
+    model = Model(['{"supported":false,"source_ids":[]}', 'Awalan di- dirangkaikan: ditulis.', '{"supported":true,"source_ids":["r"]}'])
     svc = service(model)
     good = Hit('r', 'Awalan di- dirangkaikan: ditulis.', 'rule', 1, 'Awalan di-', 'https://prpm.dbp.gov.my/Cari1?keyword=di')
     noise = Hit('n', 'Football', 'hybrid', .9, 'Football', 'https://ms.wikipedia.org/wiki/Football')
     g = asyncio.run(svc._validate_generated('Semak ejaan di tulis', Generated('Di tulis betul.', 'm', 'r', [good.public(), noise.public()]), Intent.DBP_GRAMMAR_FLOW))
-    assert g.answer.startswith('Ejaan yang betul ialah ditulis.')
+    assert g.answer.startswith('Awalan di- dirangkaikan: ditulis.')
     assert len(g.contexts) == 1 and g.contexts[0]['id'] == 'r'
     assert 'Football' not in str(model.calls)
     assert len(model.calls) == 3

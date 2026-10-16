@@ -99,6 +99,15 @@ from pydantic import BaseModel, Field, model_validator
 from api.grounding import reviewed_rules, dbp_url, VERIFY_SYSTEM, REPAIR_SYSTEM
 from api.response_guards import (ENTITY_GUARD, InvalidResponse, clean_and_validate_response,
                                  resolve_service_reference, clarification_for)
+from api.query_contextualizer import (reformulate_query, requires_context,
+                                      ContextualizationError, VLLMContextualizer)
+from api.system_prompts import (task_prompt, task_contract, RAG_SYSTEM_PROMPT,
+                                COMPLETENESS_VERIFIER_SUFFIX, INFORMATION_NOT_SPECIFIED)
+from api.post_processor import (validate_and_clean_response, validate_task_alignment,
+                                authoritative_context, ResponseValidationError, reviewed_comparison_examples)
+from api.intent_reranker import rerank_contexts
+VERIFY_SYSTEM += COMPLETENESS_VERIFIER_SUFFIX
+REPAIR_SYSTEM += RAG_SYSTEM_PROMPT
 VERIFY_SYSTEM += ENTITY_GUARD + '\nFor unspecified or mismatched entities return {"supported":false,"source_ids":[]}.\n'
 REPAIR_SYSTEM += ENTITY_GUARD
 
@@ -110,7 +119,7 @@ NOT_FOUND = "Berdasarkan rujukan DBP yang sedia ada, tiada maklumat khusus menge
 # ════════════════════════════════════════════════════════════════════════════
 # 1. Settings
 # ════════════════════════════════════════════════════════════════════════════
-PROMPT_VERSION = "2026-10-16.grounded-v6"     # bump whenever a prompt, router rule or post-processing step changes answers
+PROMPT_VERSION = "2026-10-16.grounded-v7"     # bump whenever a prompt, router rule or post-processing step changes answers
 
 
 @dataclass(frozen=True)
@@ -373,7 +382,7 @@ def route_intent(query: str) -> Intent:
         return Intent.DBP_GRAMMAR_FLOW
     if re.search(r"\b(dieja|mengeja|ejaan|tatabahasa|peribahasa|imbuhan|awalan|akhiran|frasa|kata (?:pemeri|sendi|majmuk))\b", query, re.I):
         return Intent.DBP_GRAMMAR_FLOW
-    if reviewed_rules(query) and (re.search(r"\b(eja\w*|beza|perbezaan|ayat|betul\w*|terpisah|rapat|jarak|pemeri|tatabahasa)\b", query, re.I) or is_short_comparison(query)):
+    if reviewed_rules(query) and (re.search(r"\b(eja\w*|beza|perbezaan|ayat|betul\w*|terpisah|rapat|jarak|pemeri|tatabahasa|contoh|examples?)\b", query, re.I) or is_short_comparison(query)):
         return Intent.DBP_GRAMMAR_FLOW
     if is_short_comparison(query):
         return Intent.DBP_GRAMMAR_FLOW
@@ -1474,6 +1483,7 @@ def format_context(hits: list[Hit], max_chars: int) -> str:
 
 
 def build_messages(system: str, question: str, hits: list[Hit], max_chars: int) -> list[dict]:
+    system += task_prompt(question)
     user = f"RUJUKAN:\n{format_context(hits, max_chars)}\n\nSOALAN: {question}" if hits else question
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
@@ -1493,10 +1503,6 @@ def clean_answer(text: str) -> str:
 
 
 # ---- conversation follow-ups -------------------------------------------------------------------------------
-_FOLLOWUP_RE = re.compile(
-    r"\b(itu|tersebut|tadi|ia|mereka|nya|begitu|demikian|sama|lagi|pula|seterusnya|yang\s+(?:pertama|kedua|ketiga|terakhir))\b"
-    r"|^(dan|atau|tetapi|bagaimana\s+(?:dengan|pula)|kenapa|mengapa|contoh|beri|boleh|cuba|ulang|terangkan\s+lagi|maksudnya|contohnya)\b", re.I)
-_STANDALONE_DEF_RE = re.compile(r"^(apa|apakah|siapa|siapakah)\s+(itu|ialah|maksud)\s+\w+", re.I)
 MAX_HISTORY_TURNS = 6
 MAX_HISTORY_CHARS = 700
 
@@ -1514,18 +1520,7 @@ def sanitize_history(history) -> list[dict]:
 
 
 def is_followup(q: str, history: list[dict]) -> bool:
-    """A question that cannot be understood without the previous turns (short / pronoun / continuation)."""
-    if not history or _STANDALONE_DEF_RE.search(q.strip()):
-        return False
-    words = q.split()
-    return len(words) <= 4 or bool(_FOLLOWUP_RE.search(q.strip())) and len(words) <= 12
-
-
-FOLLOWUP_REWRITE_SYSTEM = (
-    "Tugas anda: tulis semula SOALAN SUSULAN menjadi satu soalan lengkap yang boleh difahami tanpa sejarah perbualan. "
-    "Gunakan sejarah hanya untuk menyelesaikan rujukan seperti 'itu', 'ia', 'tadi'. Jangan jawab soalan, jangan tambah fakta baharu. "
-    "Pulangkan satu soalan sahaja dalam Bahasa Melayu."
-)
+    return requires_context(q)
 
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -1771,8 +1766,12 @@ class RagService:
         dense, sparse = await asyncio.gather(
             self._safe(self.general.dense(q_emb, s.k_candidates), "general-dense"),
             self._safe(self.general.sparse(q, s.k_candidates), "general-bm25"))
-        fused = rrf_fuse([dense, sparse], s.rrf_k, s.final_n)
-        max_dense = max((h.score for h in dense), default=0.0)
+        fused = rrf_fuse([dense, sparse], s.rrf_k, s.k_candidates)
+        ordered = rerank_contexts(q, [h.public() for h in fused])
+        by_id = {h.id: h for h in fused}
+        fused = [by_id[c["id"]] for c in ordered][:s.final_n]
+        eligible_ids = {h.id for h in fused}
+        max_dense = max((h.score for h in dense if h.id in eligible_ids), default=0.0)
         return fused, ("hybrid_rrf(dense+bm25)" if dense and sparse else
                        "dense" if dense else "bm25" if sparse else "none"), max_dense
 
@@ -1843,14 +1842,20 @@ class RagService:
         if not self.web:
             return None
         results: list[WebResult] = []
-        doms = [d.strip() for d in s.web_dbp_domains.split(",") if d.strip()] if dbp_flow else []
+        administrative = task_contract(q).administrative
+        doms = ([d.strip() for d in s.web_dbp_domains.split(",") if d.strip()] if dbp_flow
+                else ["gov.my", "ukm.my"] if administrative else [])
         if doms:
             results = await self.web.search(q, doms)
-        if not results and not dbp_flow:
+        if not results and not dbp_flow and not administrative:
             results = await self.web.search(q)
         if dbp_flow:
             results = [r for r in results if dbp_url(r.url)]
-        results = self._relevant(q, results)
+        if not administrative:
+            results = self._relevant(q, results)
+        if administrative:
+            ranked = rerank_contexts(q, [{"snippet":r.text,"title":r.title,"url":r.url} for r in results])
+            results = [WebResult(str(c["title"]), str(c["url"]), str(c["snippet"])) for c in ranked]
         if not results:
             return None
         hits = [Hit(f"web{i}", r.text, "web", 0.0, title=r.title, url=r.url) for i, r in enumerate(results, 1)]
@@ -1909,6 +1914,9 @@ class RagService:
                     return Generated(NOT_FOUND, "none", "none", [h.public() for h in hits], cacheable=False,
                                      insufficient=True, max_score=max_dense)
                 unsupported = True       # no web either: v3 answers from its fine-tuning alone (may be wrong)
+            reviewed = reviewed_comparison_examples(q, [h.public() for h in hits])
+            if reviewed:
+                return Generated(reviewed, "reviewed-rules-v2", src, [h.public() for h in hits])
             msgs = build_messages(dbp_system, q, hits, s.max_ctx_chars)
             models, thinking = [s.dbp_model, s.dbp_fallback_model], False   # keep trained <think> behaviour
         else:
@@ -1938,10 +1946,12 @@ class RagService:
         Malformed/unavailable verification fails closed. No answer enters cache before this.
         """
         g = generated
-        if g.answer == NOT_FOUND:
+        if g.answer in (NOT_FOUND, INFORMATION_NOT_SPECIFIED):
             return dataclasses.replace(g, contexts=[], cacheable=False, insufficient=True)
         candidates = [c for c in g.contexts if c.get("url") and
                       (intent is not Intent.DBP_GRAMMAR_FLOW or dbp_url(c["url"]))]
+        if task_contract(q).administrative:
+            candidates = rerank_contexts(q, candidates)
         if not candidates:
             return dataclasses.replace(g, answer=NOT_FOUND, contexts=[], cacheable=False, insufficient=True)
         try:
@@ -1957,6 +1967,8 @@ class RagService:
                     {"role": "system", "content": VERIFY_SYSTEM}, {"role": "user", "content": payload}], False)
                 check = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip()))
                 ids = check.get("source_ids", [])
+                if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids) or not set(ids) <= {c["id"] for c in candidates}:
+                    raise ValueError("invalid verification source IDs")
                 supported = [c for c in candidates if c.get("id") in ids]
                 if check.get("supported") is True and supported:
                     if deep:
@@ -1967,6 +1979,8 @@ class RagService:
                         if confirmed.get("supported") is not True:
                             break
                         confirmed_ids = confirmed.get("source_ids", [])
+                        if not isinstance(confirmed_ids, list) or not confirmed_ids or not all(isinstance(i, str) for i in confirmed_ids) or not set(confirmed_ids) <= {c["id"] for c in supported}:
+                            raise ValueError("invalid independent verification IDs")
                         supported = [c for c in supported if c["id"] in confirmed_ids]
                         if not supported:
                             break
@@ -1978,20 +1992,20 @@ class RagService:
                     if all(c.get("reference_type") == "archive_lookup" for c in supported):
                         excerpts = []
                         for c in supported:
-                            parts = re.split(r"\bJawapan\s*:\s*(?:-\s*)?", c.get("snippet", ""), maxsplit=1, flags=re.I)
-                            if len(parts) != 2 or not parts[1].strip():
+                            text = authoritative_context([c]).strip()
+                            if not text:
                                 return dataclasses.replace(g, answer=NOT_FOUND, contexts=[], cacheable=False, insufficient=True)
-                            text = parts[1].strip()
                             if text not in excerpts:
                                 excerpts.append(text)
                         answer = "Petikan jawapan daripada arkib DBP:\n\n" + "\n\n".join(
                             "> " + text.replace("\n", "\n> ") for text in excerpts)
+                    try:
+                        answer = validate_and_clean_response(answer, authoritative_context(supported))
+                        validate_task_alignment(q, answer)
+                    except ResponseValidationError:
+                        break
                     if self.indexer and g.retrieval_source == "live_web_search" and not _TIME_SENSITIVE_RE.search(q):
                         self.indexer.schedule_web(q, [WebResult(c.get("title", ""), c["url"], c.get("snippet", "")) for c in supported])
-                    try:
-                        answer = clean_and_validate_response(answer)
-                    except InvalidResponse:
-                        break
                     return dataclasses.replace(g, answer=set_citation(answer, hits), contexts=supported, insufficient=False)
                 if attempt == 0:
                     answer, used = await self.llm.chat([self.s.dbp_model, self.s.general_model], [
@@ -2011,20 +2025,10 @@ class RagService:
         return dataclasses.replace(g, answer=NOT_FOUND, contexts=[], cacheable=False, insufficient=True)
 
     async def _resolve_followup(self, q: str, history: list[dict]) -> Optional[str]:
-        """Standalone form of a follow-up, or None if it cannot be resolved reliably."""
-        convo = "\n".join(f"{'Pengguna' if h['role']=='user' else 'Pembantu'}: {h['content']}" for h in history[-4:])
-        msgs = [{"role": "system", "content": FOLLOWUP_REWRITE_SYSTEM},
-                {"role": "user", "content": f"SEJARAH:\n{convo}\n\nSOALAN SUSULAN: {q}\n\nSOALAN LENGKAP:"}]
         try:
-            out, _ = await self.llm.chat([self.s.general_model], msgs, False)
-        except Exception as e:
-            log.warning("follow-up rewrite failed: %s", e)
+            return await reformulate_query(history, q, VLLMContextualizer(self.llm, self.s.general_model))
+        except (ContextualizationError, TypeError, ValueError):
             return None
-        out = re.sub(r"<think>.*?</think>", "", out or "", flags=re.S).strip().split("\n")[0].strip(" \"'")
-        out = re.sub(r"^(soalan lengkap|soalan)\s*:\s*", "", out, flags=re.I)
-        if not (3 <= len(out) <= 300) or out == NOT_FOUND:
-            return None
-        return out
 
     # -- public entry ---------------------------------------------------
     async def chat(self, req: ChatRequest) -> ChatResponse:
@@ -2049,7 +2053,7 @@ class RagService:
                 intent="clarify", model_used="none", retrieval_source="none", insufficient_context=True,
                 response_time_ms=0, conversation_id=req.conversation_id)
         history = sanitize_history(req.history)
-        if is_followup(q, history):
+        if not resolved_q and is_followup(q, history):
             r = await self._resolve_followup(q, history)
             if r is None:                      # never guess, never hit the cache with an ambiguous fragment
                 return ChatResponse(answer="Maaf, saya kurang pasti soalan susulan anda merujuk kepada apa. "
