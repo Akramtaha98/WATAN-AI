@@ -31,18 +31,19 @@ import {
 } from "lucide-react";
 import { askQuestion, getHealth, sendFeedback, translateAnswer } from "./lib/api";
 import { loadFeedbackMemory, relevantFeedback, rememberFeedback } from "./lib/feedback-memory";
-import { demoSuggestions, intentLabels, suggestions } from "./data/suggestions";
 import { HISTORY_EVENT_PREFIX, HISTORY_STORAGE_KEY, mergeChatHistory, loadChatHistory, removeConversation, saveChatHistory, updateConversation } from "./lib/history";
 import { applyTheme, resolveTheme, saveTheme } from "./lib/theme";
+
+import { directAnswerFor } from "../../api/_lib/question-routing.js";
 
 const MAX_QUESTION_LENGTH = 2000;
 
 function Brand() {
   return (
-    <div className="brand" aria-label="Warisan DBP">
+    <div className="brand" aria-label="WATAN AI">
       <div className="brand-mark"><BookMarked size={21} strokeWidth={1.8} /></div>
       <div>
-        <div className="brand-name">Warisan</div>
+        <div className="brand-name">WATAN<span className="brand-ai">AI</span></div>
         <div className="brand-caption">Pembantu Bahasa Melayu</div>
       </div>
     </div>
@@ -150,33 +151,31 @@ function Sidebar({ open, collapsed, onClose, onToggleCollapse, onNewChat, sessio
   );
 }
 
-function Welcome({ onSelect, demo }) {
-  const visibleSuggestions = demo ? demoSuggestions : suggestions;
+function Welcome({ onSelect }) {
+  const groups = [
+    { label: "Jawapan langsung", caption: "Soalan asas · tanpa carian", icon: Zap, items: [
+      ["Ejaan", "Yang manakah ejaan yang betul, 'kerjasama' atau 'kerja sama'?"],
+      ["Tanda baca", "Apakah fungsi tanda soal?"],
+    ] },
+    { label: "Carian & rujukan", caption: "Soalan mendalam · bukti berkaitan", icon: SearchCheck, items: [
+      ["Bandingkan aturan", "Apakah perbezaan antara 'ialah' dengan 'adalah'? Berikan rujukan."],
+      ["Semak ayat", "Semak dan jelaskan ayat: Para pelajar-pelajar di minta untuk mengulangkaji nota."],
+    ] },
+  ];
   return (
     <section className="welcome" aria-labelledby="welcome-title">
-      <div className="welcome-orbit" aria-hidden="true">
-        <div className="welcome-emblem"><span>و</span></div>
-      </div>
-      <div className="welcome-kicker"><Sparkles size={15} /> Bahasa yang tepat, jawapan yang bersumber</div>
-      <h1 id="welcome-title">Bahasa mencerminkan<br /><em>jati diri.</em></h1>
-      <p className="welcome-copy">
-        {demo
-          ? "Uji ejaan, tatabahasa dan penggunaan Bahasa Melayu dengan dataset sintetik yang dinilai oleh Qwen3."
-          : "Tanyakan tentang ejaan, istilah, tatabahasa atau penggunaan Bahasa Melayu. Jawapan menggunakan rujukan yang berkaitan; semak sumber untuk pengesahan."}
-      </p>
-
-      <div className="suggestion-grid">
-        {visibleSuggestions.map(({ icon: Icon, label, prompt }) => (
-          <button className="suggestion-card" key={label} onClick={() => onSelect(prompt)}>
-            <span className="suggestion-icon"><Icon size={19} /></span>
-            <span>
-              <strong>{label}</strong>
-              <small>{prompt}</small>
-            </span>
-            <ArrowUp className="suggestion-arrow" size={17} />
-          </button>
+      <div className="welcome-kicker"><span className="studio-dot" /> WATAN AI / Bahasa Melayu</div>
+      <h1 id="welcome-title">Bahasa lebih tepat.<br /><em>Idea lebih jelas.</em></h1>
+      <p className="welcome-copy">Daripada ejaan harian kepada persoalan yang lebih mendalam. Jawapan ringkas apabila sesuai, carian bersumber apabila diperlukan.</p>
+      <div className="question-paths">
+        {groups.map(({label,caption,icon:Icon,items},index) => (
+          <section className={`question-path path-${index}`} key={label} aria-label={label}>
+            <div className="path-heading"><span className="path-icon"><Icon size={20} /></span><span><h2>{label}</h2><p>{caption}</p></span><span className="path-number">0{index+1}</span></div>
+            {items.map(([title,prompt]) => <button className="path-question" key={title} onClick={() => onSelect(prompt)}><span><strong>{title}</strong><small>{prompt}</small></span><ArrowUp size={16} /></button>)}
+          </section>
         ))}
       </div>
+      <p className="routing-explainer">Pemilihan automatik · Soalan baharu atau tidak jelas disemak melalui rujukan. Pilih “Carian mendalam” untuk meminta semakan tambahan.</p>
     </section>
   );
 }
@@ -338,17 +337,17 @@ function Message({ message }) {
     <article className={`message-row ${assistant ? "assistant" : "user"}`}>
       {assistant && <div className="assistant-avatar"><Sparkles size={17} /></div>}
       <div className="message-column">
-        <div className="message-author">{assistant ? "Warisan" : "Anda"}</div>
+        <div className="message-author">{assistant ? "WATAN AI" : "Anda"}</div>
         <div className="message-bubble">
           {assistant ? <AnswerMarkdown>{message.content}</AnswerMarkdown> : <p>{message.content}</p>}
         </div>
         {assistant && message.meta && (
           <>
             <div className="answer-meta">
-              <span><BookMarked size={14} /> {intentLabels[message.meta.questionType] || intentLabels.general}</span>
+              <span><BookMarked size={14} /> {message.meta.answerMode === "direct" ? "Tanpa carian" : !message.meta.searchPerformed ? "Makluman" : message.meta.insufficientContext ? "Bukti tidak mencukupi" : "Carian bersumber"}</span>
               <span className={message.meta.fallbackUsed ? "fallback-badge" : message.meta.thinkingMode === "thinking" ? "reasoning-badge" : "direct-badge"}>
                 {message.meta.fallbackUsed ? <Database size={13} /> : message.meta.thinkingMode === "thinking" ? <Sparkles size={13} /> : <Zap size={13} />}
-                {message.meta.fallbackUsed ? "Jawapan dataset" : message.meta.thinkingMode === "thinking" ? "Penaakulan mendalam" : "Jawapan langsung"}
+                {message.meta.answerMode === "direct" ? "Jawapan langsung" : message.meta.thinkingMode === "thinking" ? "Semakan mendalam" : "Semakan rujukan"}
               </span>
               {message.meta.topScore !== null && <span title="Padanan petikan, bukan kebarangkalian jawapan betul">Padanan sumber {message.meta.topScore.toFixed(2)}</span>}
               {message.meta.qualityScore !== null && (
@@ -362,7 +361,7 @@ function Message({ message }) {
                 </span>
               )}
             </div>
-            <SourceList sources={message.meta.sources} />
+            {message.meta.answerMode !== "direct" && <SourceList sources={message.meta.sources} />}
             <div className="translation-section">
               <button className="translate-button" onClick={handleTranslation} disabled={translating} aria-expanded={translationOpen}>
                 {translating ? <LoaderCircle className="translate-spinner" size={14} /> : <Languages size={14} />}
@@ -404,7 +403,7 @@ function ThinkingMessage({ deep }) {
     <article className="message-row assistant" aria-live="polite">
       <div className="assistant-avatar is-thinking"><Sparkles size={17} /></div>
       <div className="message-column">
-        <div className="message-author">Warisan</div>
+        <div className="message-author">WATAN AI</div>
         {deep ? (
           <div className="deep-progress">
             <div className="deep-progress-title"><Sparkles size={15} /><strong>Penaakulan mendalam</strong><span>Lebih teliti, sedikit perlahan</span></div>
@@ -421,7 +420,7 @@ function ThinkingMessage({ deep }) {
         ) : (
           <div className="thinking-card">
             <span /><span /><span />
-            <p>Mencari dan menilai sumber…</p>
+            <p>Menyediakan jawapan…</p>
           </div>
         )}
       </div>
@@ -429,7 +428,7 @@ function ThinkingMessage({ deep }) {
   );
 }
 
-function Composer({ value, onChange, onSubmit, disabled, demo, deepThinking, onToggleDeepThinking }) {
+function Composer({ value, onChange, onSubmit, disabled, demo, deepThinking, onToggleDeepThinking, hasHistory }) {
   const textarea = useRef(null);
   useEffect(() => {
     const node = textarea.current;
@@ -447,6 +446,7 @@ function Composer({ value, onChange, onSubmit, disabled, demo, deepThinking, onT
 
   return (
     <div className="composer-wrap">
+      <div className="route-preview" aria-live="polite"><span className="route-preview-label">MOD AUTOMATIK</span><span>{!value.trim() ? "Jawapan disesuaikan dengan soalan anda" : directAnswerFor({question:value,history:hasHistory ? [{}] : [],reasoning_mode:deepThinking ? "deep" : "auto"}) ? "Jawapan langsung · tanpa carian" : "Carian & rujukan · semakan bukti"}</span></div>
       <div className={`composer ${disabled ? "is-disabled" : ""}`}>
         <textarea
           ref={textarea}
@@ -470,7 +470,7 @@ function Composer({ value, onChange, onSubmit, disabled, demo, deepThinking, onT
               title="Gunakan semakan bukti tambahan"
             >
               <Sparkles size={14} />
-              <span>Fikir mendalam</span>
+              <span>Carian mendalam</span>
               <i aria-hidden="true" />
             </button>
             <span className="composer-hint">{value.length ? `${value.length}/${MAX_QUESTION_LENGTH}` : deepThinking ? "Lebih perlahan · semakan tambahan" : "Enter untuk hantar · Shift + Enter untuk baris baharu"}</span>
@@ -480,7 +480,7 @@ function Composer({ value, onChange, onSubmit, disabled, demo, deepThinking, onT
           </button>
         </div>
       </div>
-      <p className="composer-note">{demo ? "Demo menggunakan data sintetik. Skor Qwen3 bukan pengesahan rasmi." : "Jawapan dijana berdasarkan sumber DBP. Sila sahkan maklumat penting."}</p>
+      <p className="composer-note">{demo ? "Demo menggunakan data sintetik. Skor Qwen3 bukan pengesahan rasmi." : "Rujukan dipaparkan untuk jawapan berasaskan carian. Sahkan maklumat penting."}</p>
     </div>
   );
 }
@@ -639,7 +639,7 @@ export default function App() {
           <div className="mobile-brand"><Brand /></div>
           <div className="topbar-title">
             <span>{activeSession?.title || "Khidmat Nasihat Bahasa"}</span>
-            <small>{health?.mode === "vercel-demo" ? "Demo QA Melayu · dinilai Qwen3" : "Jawapan berasaskan sumber DBP"}</small>
+            <small>{health?.mode === "vercel-demo" ? "Demo QA Melayu · dinilai Qwen3" : "Pembantu bahasa · langsung & bersumber"}</small>
           </div>
           <StatusPill health={health} />
           <button
@@ -675,6 +675,7 @@ export default function App() {
 
         {storageError && <p role="alert">Sejarah tidak dapat disimpan pada peranti ini. Salin jawapan penting sebelum menutup halaman.</p>}
         <Composer
+          hasHistory={messages.length > 0}
           value={question}
           onChange={setQuestion}
           onSubmit={() => submitQuestion()}

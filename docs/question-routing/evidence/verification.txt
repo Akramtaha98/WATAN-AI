@@ -1,0 +1,325 @@
+
+> warisan-vercel-demo@3.0.0 verify
+> npm run test:api && npm --prefix frontend run verify
+
+
+> warisan-vercel-demo@3.0.0 test:api
+> node --test api/tests/*.test.js
+
+TAP version 13
+# Subtest: Qwen3 answers from retrieved context and judges answer quality
+ok 1 - Qwen3 answers from retrieved context and judges answer quality
+  ---
+  duration_ms: 9.913375
+  type: 'test'
+  ...
+# Subtest: hard multi-rule questions use Qwen3 thinking mode and six references
+ok 2 - hard multi-rule questions use Qwen3 thinking mode and six references
+  ---
+  duration_ms: 4.312042
+  type: 'test'
+  ...
+# Subtest: the user can force deep reasoning for a simple question
+ok 3 - the user can force deep reasoning for a simple question
+  ---
+  duration_ms: 1.855417
+  type: 'test'
+  ...
+# Subtest: Qwen receives relevant likes and corrections as non-authoritative guidance
+ok 4 - Qwen receives relevant likes and corrections as non-authoritative guidance
+  ---
+  duration_ms: 0.960042
+  type: 'test'
+  ...
+# Subtest: an exact saved correction remains useful during a Qwen outage
+ok 5 - an exact saved correction remains useful during a Qwen outage
+  ---
+  duration_ms: 1.663583
+  type: 'test'
+  ...
+# Subtest: judge values are clamped and missing credentials use the local dataset
+ok 6 - judge values are clamped and missing credentials use the local dataset
+  ---
+  duration_ms: 1.937375
+  type: 'test'
+  ...
+# Subtest: OpenRouter uses the free Qwen3 model when its key is configured
+ok 7 - OpenRouter uses the free Qwen3 model when its key is configured
+  ---
+  duration_ms: 1.115292
+  type: 'test'
+  ...
+# Subtest: empty thinking responses are retried before returning the final answer
+ok 8 - empty thinking responses are retried before returning the final answer
+  ---
+  duration_ms: 504.17475
+  type: 'test'
+  ...
+# Subtest: temporary provider limits are retried before succeeding
+ok 9 - temporary provider limits are retried before succeeding
+  ---
+  duration_ms: 2256.736459
+  type: 'test'
+  ...
+# Subtest: permanent provider limits fall back to a grounded dataset answer
+ok 10 - permanent provider limits fall back to a grounded dataset answer
+  ---
+  duration_ms: 2257.818708
+  type: 'test'
+  ...
+# Subtest: greetings work locally without Qwen credentials or irrelevant sources
+ok 11 - greetings work locally without Qwen credentials or irrelevant sources
+  ---
+  duration_ms: 0.98575
+  type: 'test'
+  ...
+# Subtest: Qwen translates a Malay answer into English without exposing reasoning
+ok 12 - Qwen translates a Malay answer into English without exposing reasoning
+  ---
+  duration_ms: 0.231125
+  type: 'test'
+  ...
+# Subtest: translation reports unavailable rather than returning word substitutions
+ok 13 - translation reports unavailable rather than returning word substitutions
+  ---
+  duration_ms: 0.298375
+  type: 'test'
+  ...
+# Subtest: backend transport preserves safe rate-limit errors and authenticates server-side
+ok 14 - backend transport preserves safe rate-limit errors and authenticates server-side
+  ---
+  duration_ms: 1.154084
+  type: 'test'
+  ...
+# Subtest: gateway exposes real model, sources, cache and deep-mode identity
+ok 15 - gateway exposes real model, sources, cache and deep-mode identity
+  ---
+  duration_ms: 0.139458
+  type: 'test'
+  ...
+# Subtest: reviewed common question has a short answer and no search or citations
+ok 16 - reviewed common question has a short answer and no search or citations
+  ---
+  duration_ms: 1.191208
+  type: 'test'
+  ...
+# Subtest: explicit research, context, hard and unrecognized questions cannot bypass grounding
+ok 17 - explicit research, context, hard and unrecognized questions cannot bypass grounding
+  ---
+  duration_ms: 0.318292
+  type: 'test'
+  ...
+# Subtest: live gateway direct branch never invokes backend fetch
+ok 18 - live gateway direct branch never invokes backend fetch
+  ---
+  duration_ms: 0.134208
+  type: 'test'
+  ...
+# Subtest: fixture contains 100 unique and complete Malay QA evaluation records
+ok 19 - fixture contains 100 unique and complete Malay QA evaluation records
+  ---
+  duration_ms: 0.752959
+  type: 'test'
+  ...
+# Subtest: retrieval selects relevant Malay QA records
+ok 20 - retrieval selects relevant Malay QA records
+  ---
+  duration_ms: 10.614625
+  type: 'test'
+  ...
+# Subtest: short follow-up uses bounded conversation history
+ok 21 - short follow-up uses bounded conversation history
+  ---
+  duration_ms: 1.077333
+  type: 'test'
+  ...
+# Subtest: Vercel builds the Vite frontend and bounds the AI functions
+ok 22 - Vercel builds the Vite frontend and bounds the AI functions
+  ---
+  duration_ms: 2.683
+  type: 'test'
+  ...
+# Subtest: deployment excludes local databases, secrets, models, and development caches
+ok 23 - deployment excludes local databases, secrets, models, and development caches
+  ---
+  duration_ms: 0.917375
+  type: 'test'
+  ...
+1..23
+# tests 23
+# suites 0
+# pass 23
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5117.763125
+
+> warisan-dbp-chatbot-ui@2.0.0 verify
+> npm run test && npm run build
+
+
+> warisan-dbp-chatbot-ui@2.0.0 test
+> node --test tests/*.test.js
+
+TAP version 13
+# Subtest: plain source URLs become protected links without trailing punctuation
+ok 1 - plain source URLs become protected links without trailing punctuation
+  ---
+  duration_ms: 6.040875
+  type: 'test'
+  ...
+# Subtest: explicit links and balanced URL parentheses render correctly
+ok 2 - explicit links and balanced URL parentheses render correctly
+  ---
+  duration_ms: 1.855208
+  type: 'test'
+  ...
+# Subtest: untrusted model output cannot create executable links or tracking images
+ok 3 - untrusted model output cannot create executable links or tracking images
+  ---
+  duration_ms: 1.985959
+  type: 'test'
+  ...
+# Subtest: normalizes optional reasoning metadata
+ok 4 - normalizes optional reasoning metadata
+  ---
+  duration_ms: 1.2405
+  type: 'test'
+  ...
+# Subtest: chat request uses the same-origin JSON API
+ok 5 - chat request uses the same-origin JSON API
+  ---
+  duration_ms: 0.220333
+  type: 'test'
+  ...
+# Subtest: chat request can explicitly select deep reasoning
+ok 6 - chat request can explicitly select deep reasoning
+  ---
+  duration_ms: 0.081125
+  type: 'test'
+  ...
+# Subtest: chat request sends relevant feedback memory for future answers
+ok 7 - chat request sends relevant feedback memory for future answers
+  ---
+  duration_ms: 0.08175
+  type: 'test'
+  ...
+# Subtest: API errors expose the safe server detail
+ok 8 - API errors expose the safe server detail
+  ---
+  duration_ms: 0.239458
+  type: 'test'
+  ...
+# Subtest: answer translation uses the same-origin translation API
+ok 9 - answer translation uses the same-origin translation API
+  ---
+  duration_ms: 0.089334
+  type: 'test'
+  ...
+# Subtest: normalizes the Qwen3 answer-quality assessment
+ok 10 - normalizes the Qwen3 answer-quality assessment
+  ---
+  duration_ms: 0.086833
+  type: 'test'
+  ...
+# Subtest: feedback sends the selected rating
+ok 11 - feedback sends the selected rating
+  ---
+  duration_ms: 0.069
+  type: 'test'
+  ...
+# Subtest: direct and researched answers preserve honest search metadata
+ok 12 - direct and researched answers preserve honest search metadata
+  ---
+  duration_ms: 0.213916
+  type: 'test'
+  ...
+# Subtest: feedback memory saves helpful answers and user corrections
+ok 13 - feedback memory saves helpful answers and user corrections
+  ---
+  duration_ms: 1.889292
+  type: 'test'
+  ...
+# Subtest: only related feedback is supplied to a new question
+ok 14 - only related feedback is supplied to a new question
+  ---
+  duration_ms: 0.541584
+  type: 'test'
+  ...
+# Subtest: conversation titles are derived from the first question and safely shortened
+ok 15 - conversation titles are derived from the first question and safely shortened
+  ---
+  duration_ms: 0.607875
+  type: 'test'
+  ...
+# Subtest: history saves, restores, sorts, and ignores malformed records
+ok 16 - history saves, restores, sorts, and ignores malformed records
+  ---
+  duration_ms: 0.8075
+  type: 'test'
+  ...
+# Subtest: history is bounded and deleting the active conversation selects the next one
+ok 17 - history is bounded and deleting the active conversation selects the next one
+  ---
+  duration_ms: 0.251417
+  type: 'test'
+  ...
+# Subtest: unavailable browser storage fails without breaking the app
+ok 18 - unavailable browser storage fails without breaking the app
+  ---
+  duration_ms: 0.062916
+  type: 'test'
+  ...
+# Subtest: a stale tab cannot overwrite a completed answer or resurrect a deleted conversation
+ok 19 - a stale tab cannot overwrite a completed answer or resurrect a deleted conversation
+  ---
+  duration_ms: 0.4785
+  type: 'test'
+  ...
+# Subtest: saved theme overrides the system preference
+ok 20 - saved theme overrides the system preference
+  ---
+  duration_ms: 0.5825
+  type: 'test'
+  ...
+# Subtest: system preference is used when no saved theme exists
+ok 21 - system preference is used when no saved theme exists
+  ---
+  duration_ms: 0.0625
+  type: 'test'
+  ...
+# Subtest: theme saves and applies to the document root
+ok 22 - theme saves and applies to the document root
+  ---
+  duration_ms: 0.066584
+  type: 'test'
+  ...
+# Subtest: restricted storage and invalid values fail safely
+ok 23 - restricted storage and invalid values fail safely
+  ---
+  duration_ms: 0.123125
+  type: 'test'
+  ...
+1..23
+# tests 23
+# suites 0
+# pass 23
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 199.6325
+
+> warisan-dbp-chatbot-ui@2.0.0 build
+> vite build
+
+vite v6.4.3 building for production...
+transforming...
+✓ 1835 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.59 kB │ gzip:   0.36 kB
+dist/assets/index-urX52FZ3.css   37.94 kB │ gzip:   8.80 kB
+dist/assets/index-BhNmbowQ.js   343.94 kB │ gzip: 106.22 kB
+✓ built in 873ms

@@ -25,6 +25,8 @@ function normalizeSource(x, i) {
 export function normalizeChatResponse(payload) {
   return {
     answer: String(payload?.answer || "").trim(),
+    answerMode: payload?.answer_mode === "direct" ? "direct" : "research",
+    searchPerformed: payload?.search_performed !== false,
     question: String(payload?.question || "").trim(),
     apiVersion: String(payload?.api_version || ""),
     conversationId: payload?.conversation_id || null,

@@ -1,3 +1,4 @@
+import { directResponse } from "./_lib/question-routing.js";
 import { backendRequest } from "./_lib/backend.js";
 import { createChatResponse } from "./_lib/chat-core.js";
 
@@ -27,6 +28,7 @@ export function mapBackend(d, question, body) {
   });
   return {
     api_version: "1",
+    answer_mode: "research", search_performed: sources.length > 0 || !["", "none"].includes(d.retrieval_method || d.retrieval_source || ""),
     answer: d.answer,
     question,
     conversation_id: d.conversation_id || (CONV_ID_RE.test(String(body?.conversation_id || "")) ? body.conversation_id : null),
@@ -94,6 +96,8 @@ export default async function handler(request, response) {
   const ip = String(request.headers["x-forwarded-for"] || request.socket?.remoteAddress || "unknown").split(",")[0].trim();
   if (!allowed(ip)) return response.status(429).json({ detail: "Terlalu banyak permintaan. Cuba lagi sebentar." });
   try {
+    const direct = directResponse(request.body);
+    if (direct) return response.status(200).json(direct);
     const rag = await callRagBackend(request.body, ip);
     if (rag.result) return response.status(200).json(rag.result);
     if (rag.configured && process.env.ALLOW_DEMO_FALLBACK !== "1") {
