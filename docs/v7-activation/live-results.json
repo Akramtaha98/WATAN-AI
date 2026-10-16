@@ -29,7 +29,11 @@
     }
   ],
   "production_ready": false,
-  "native_pytest": "Awaiting H200 execution output",
-  "api_pid": "Awaiting H200 execution output",
+  "native_pytest": {
+    "passed": 109,
+    "warnings": 1,
+    "duration_seconds": 0.56
+  },
+  "api_pid": 1450701,
   "dbp_citation_http": 200
 }

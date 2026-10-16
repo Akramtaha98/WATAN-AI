@@ -1,0 +1,17 @@
+{
+  "source": "User-provided H200 activation transcript",
+  "revision": "3e7917c",
+  "module_imports": "V7_MODULE_IMPORTS_OK",
+  "pytest": {
+    "passed": 109,
+    "warnings": 1,
+    "duration_seconds": 0.56,
+    "warning": "Starlette AnyIO BlockingPortal deprecation"
+  },
+  "prompt_version": "2026-10-16.grounded-v7",
+  "api_pid": 1450701,
+  "dbp_records": 24480,
+  "restart": "API stopped, started, ready; controlled restart, not zero downtime",
+  "model_and_tunnel": "preserved by API-only activation helper",
+  "success_marker": "ACCURACY_PATCH_ACTIVE"
+}
