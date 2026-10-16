@@ -51,7 +51,8 @@ rollback() {
 }
 trap rollback ERR
 git checkout --detach "$new_revision"
-"$test_python" -m pytest -q tests/test_response_guards.py tests/test_production_backend.py tests/test_deployment_config.py tests/test_connection_monitor.py
+serving_site=$("$python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
+PYTHONPATH="$serving_site${PYTHONPATH:+:$PYTHONPATH}" "$test_python" -m pytest -q tests/test_response_guards.py tests/test_production_backend.py tests/test_deployment_config.py tests/test_connection_monitor.py
 # Mark a manual API stop so its watchdog cannot race the update.
 api_stopped=1
 WARISAN_ROOT="$candidate" WARISAN_ENV="$private_env" bash deploy/warisan_ctl.sh stop api
