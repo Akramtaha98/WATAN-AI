@@ -104,8 +104,9 @@ from api.query_contextualizer import (reformulate_query, requires_context,
 from api.system_prompts import (task_prompt, task_contract, RAG_SYSTEM_PROMPT,
                                 COMPLETENESS_VERIFIER_SUFFIX, INFORMATION_NOT_SPECIFIED)
 from api.post_processor import (validate_and_clean_response, validate_task_alignment,
-                                authoritative_context, ResponseValidationError, reviewed_comparison_examples)
-from api.intent_reranker import rerank_contexts
+                                authoritative_context, ResponseValidationError, reviewed_comparison_examples,
+                                reviewed_rule_answer, complete_official_answer, requests_specific_attribute)
+from api.intent_reranker import rerank_contexts, passport_documents_query, fetch_passport_sections
 VERIFY_SYSTEM += COMPLETENESS_VERIFIER_SUFFIX
 REPAIR_SYSTEM += RAG_SYSTEM_PROMPT
 VERIFY_SYSTEM += ENTITY_GUARD + '\nFor unspecified or mismatched entities return {"supported":false,"source_ids":[]}.\n'
@@ -119,6 +120,7 @@ NOT_FOUND = "Berdasarkan rujukan DBP yang sedia ada, tiada maklumat khusus menge
 # ════════════════════════════════════════════════════════════════════════════
 # 1. Settings
 # ════════════════════════════════════════════════════════════════════════════
+RELEASE_BUILD = "2026-10-16.v7-calibration-1"
 PROMPT_VERSION = "2026-10-16.grounded-v7"     # bump whenever a prompt, router rule or post-processing step changes answers
 
 
@@ -1914,12 +1916,19 @@ class RagService:
                     return Generated(NOT_FOUND, "none", "none", [h.public() for h in hits], cacheable=False,
                                      insufficient=True, max_score=max_dense)
                 unsupported = True       # no web either: v3 answers from its fine-tuning alone (may be wrong)
-            reviewed = reviewed_comparison_examples(q, [h.public() for h in hits])
+            reviewed = reviewed_rule_answer(q, [h.public() for h in hits])
             if reviewed:
                 return Generated(reviewed, "reviewed-rules-v2", src, [h.public() for h in hits])
             msgs = build_messages(dbp_system, q, hits, s.max_ctx_chars)
             models, thinking = [s.dbp_model, s.dbp_fallback_model], False   # keep trained <think> behaviour
         else:
+            if passport_documents_query(q):
+                async with httpx.AsyncClient() as official_client:
+                    sections = await fetch_passport_sections(official_client)
+                quoted = complete_official_answer(sections)
+                if quoted:
+                    return Generated(quoted, "official-extract-v1", "official_document_sections",
+                                     sections, cacheable=False)
             hits, src, max_dense = await self._retrieve_general(q, q_emb)
             insufficient = (not hits) or max_dense < s.general_min_score or year_unsupported(q, hits)  # general gate (+ year check)
             if insufficient:
@@ -1947,10 +1956,17 @@ class RagService:
         """
         g = generated
         if g.answer in (NOT_FOUND, INFORMATION_NOT_SPECIFIED):
-            return dataclasses.replace(g, contexts=[], cacheable=False, insufficient=True)
+            refusal = INFORMATION_NOT_SPECIFIED if requests_specific_attribute(q) else g.answer
+            return dataclasses.replace(g, answer=refusal, contexts=[], cacheable=False, insufficient=True)
         candidates = [c for c in g.contexts if c.get("url") and
                       (intent is not Intent.DBP_GRAMMAR_FLOW or dbp_url(c["url"]))]
-        if task_contract(q).administrative:
+        deterministic = None
+        if g.model_used == "official-extract-v1" and g.retrieval_source == "official_document_sections" and passport_documents_query(q):
+            deterministic = complete_official_answer(candidates)
+        elif g.model_used == "reviewed-rules-v2":
+            candidates = [c for c in candidates if c.get("kind") == "rule" and str(c.get("id", "")).startswith("reviewed-")]
+            deterministic = reviewed_rule_answer(q, candidates)
+        if task_contract(q).administrative and deterministic is None:
             candidates = rerank_contexts(q, candidates)
         if not candidates:
             return dataclasses.replace(g, answer=NOT_FOUND, contexts=[], cacheable=False, insufficient=True)
@@ -1960,6 +1976,14 @@ class RagService:
             return dataclasses.replace(g, answer=NOT_FOUND, contexts=[], cacheable=False, insufficient=True)
         if not self.s.answer_verification:
             return dataclasses.replace(g, answer=NOT_FOUND, contexts=[], cacheable=False, insufficient=True)
+        if deterministic is not None and answer == deterministic:
+            try:
+                validate_task_alignment(q, answer)
+                answer = validate_and_clean_response(answer, authoritative_context(candidates))
+            except ResponseValidationError:
+                return dataclasses.replace(g, answer=INFORMATION_NOT_SPECIFIED, contexts=[], cacheable=False, insufficient=True)
+            hits = [Hit(c["id"], c["snippet"], c["kind"], c.get("score", 0), c.get("title", ""), c["url"]) for c in candidates]
+            return dataclasses.replace(g, answer=set_citation(answer, hits), contexts=candidates, insufficient=False)
         for attempt in range(2):
             payload = json.dumps({"question": q, "answer": answer, "passages": candidates}, ensure_ascii=False)
             try:
@@ -2022,7 +2046,8 @@ class RagService:
                 self.stats["verification_errors"] += 1
                 break
         self.stats["verification_refusals"] += 1
-        return dataclasses.replace(g, answer=NOT_FOUND, contexts=[], cacheable=False, insufficient=True)
+        refusal = INFORMATION_NOT_SPECIFIED if requests_specific_attribute(q) else NOT_FOUND
+        return dataclasses.replace(g, answer=refusal, contexts=[], cacheable=False, insufficient=True)
 
     async def _resolve_followup(self, q: str, history: list[dict]) -> Optional[str]:
         try:
@@ -2140,7 +2165,7 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
             await asyncio.to_thread(emb.load)
         client = llm or VLLMClient(s)
         cache = SemanticCache(s.cache_capacity, s.cache_threshold, s.cache_ttl_s)
-        cache.version = "|".join([PROMPT_VERSION, s.dbp_model, s.general_model, s.dbp_collection,
+        cache.version = "|".join([PROMPT_VERSION, RELEASE_BUILD, s.dbp_model, s.general_model, s.dbp_collection,
                                   s.general_collection, s.dataset_version, s.cache_version])
         cache.load(s.cache_path)
         d = dbp_dense if dbp_dense is not None else await asyncio.to_thread(
@@ -2174,7 +2199,7 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
             bg += [asyncio.create_task(indexer.ingest_loop(stop)),
                    asyncio.create_task(retention.loop(stop)),
                    asyncio.create_task(bm25_refresh())]
-        log.info("PROMPT_VERSION=%s PID=%s", PROMPT_VERSION, os.getpid())
+        log.info("PROMPT_VERSION=%s RELEASE_BUILD=%s PID=%s", PROMPT_VERSION, RELEASE_BUILD, os.getpid())
         log.info("WARISAN API ready (dbp=%s, general=%s [%d chunks], web=%s, min_score=%.2f, cache>=%.2f)",
                  s.dbp_model, s.general_model, g.count() if hasattr(g, "count") else 0,
                  "+".join(web.providers) if web.enabled else "off", s.general_min_score, s.cache_threshold)
@@ -2249,7 +2274,7 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
                  and svc.dbp_dense.count() > 0 and bool(s.gateway_token))
         return JSONResponse(status_code=200 if ready else 503, content={
                 "status": "ready" if ready else "degraded", "api_version": "1",
-                "prompt_version": PROMPT_VERSION, "vllm": vllm_ok, "models": models,
+                "prompt_version": PROMPT_VERSION, "release_build": RELEASE_BUILD, "vllm": vllm_ok, "models": models,
                 "model": s.dbp_model, "collection": s.dbp_collection,
                 "records": svc.dbp_dense.count() if svc.dbp_dense else 0,
                 "capabilities": {"translation": True, "jawi": False, "feedback": True},

@@ -7,13 +7,14 @@ from __future__ import annotations
 
 import math
 import re
+import httpx
 from collections.abc import Mapping, Sequence
 from urllib.parse import urlparse
 
 from api.system_prompts import TaskContract, task_contract
 
 _DOCUMENT_ITEMS = re.compile(
-    r"\b(?:mykad|mykid|kad pengenalan|sijil kelahiran|pasport (?:lama|asal)|"
+    r"\b(?:mykad|mykid|mytentera|kad pengenalan|sijil kelahiran|pasport (?:lama|asal|terdahulu)|"
     r"borang|salinan|surat|dokumen sokongan|identity card|birth certificate|"
     r"application form|supporting documents?|proof of|previous passport)\b"
     r"|(?:شهادة|بطاقة|نسخة|استمارة|إثبات)", re.I,
@@ -43,7 +44,7 @@ def official_administrative_url(url: str) -> bool:
 def task_content(text: str, contract: TaskContract) -> bool:
     document_context = bool(re.search(
         r"\b(?:diperlukan|dikehendaki|perlu|wajib|required|must|senarai dokumen|dokumen permohonan)\b"
-        r"|(?m:^\s*(?:[-*]|\d+[.)])\s+)|(?:المطلوبة|مطلوب)", text, re.I))
+        r"|(?m:^\s*(?:[-*]|\d+[.)]|[a-z][)])\s+)|(?:المطلوبة|مطلوب)", text, re.I))
     return (not contract.documents or bool(_DOCUMENT_ITEMS.search(text)) and document_context) and (
         not contract.requirements or bool(_CONDITIONS.search(text))) and (
         not contract.procedure or bool(_ACTIONS.search(text)))
@@ -82,3 +83,81 @@ def rerank_contexts(query: str, contexts: Sequence[Mapping[str, object]]) -> lis
         boost += len(topic & words) / max(1, len(topic))
         ranked.append((float(boost) + 1 / (index + 1), index, dict(context)))
     return [c for _, _, c in sorted(ranked, key=lambda row: (-row[0], row[1]))]
+
+
+# Registry is server-owned. Never fetch arbitrary model/user supplied URLs.
+PASSPORT_SOURCE = 'https://www.imi.gov.my/index.php/perkhidmatan-utama/pasport/pasport-malaysia-antarabangsa/'
+
+
+def passport_documents_query(query: str) -> bool:
+    """Only document-list tasks for the explicitly named Malaysian service."""
+    c = task_contract(query)
+    return (c.documents and not c.requirements and not c.procedure
+            and bool(re.search(r'\b(?:pasport|passport)\b', query, re.I))
+            and bool(re.search(r'\bmalaysia(?:n)?\b', query, re.I))
+            and not re.search(r'\b(?:edisi|edition|halaman|page|bayaran|fee|fees|caj|tarikh|date)\b', query, re.I))
+
+
+def parse_passport_sections(markup: str) -> list[dict[str, object]]:
+    """Copy WHOLE categorized lists, retaining exceptions and parent categories.
+
+    This is a bounded adapter for the registered Immigration page, not a generic
+    crawler. A missing category, changed layout or oversized list fails closed.
+    No answer facts are stored in code. All wording comes from the live page.
+    """
+    from bs4 import BeautifulSoup
+    soup = BeautifulSoup(markup, 'html.parser')
+    headings = [b.get_text(' ', strip=True) for b in soup.find_all('button')
+                if re.match(r'^KATEGORI [A-D]\b', b.get_text(' ', strip=True))]
+    if len(headings) != 4:
+        return []
+    sections: list[dict[str, object]] = []
+    for letter in 'abcd':
+        labels = [h for h in headings if h.startswith('KATEGORI '+letter.upper()+' ')]
+        if len(labels) != 1:
+            return []
+        label = labels[0]
+        panel = soup.find(id='content-'+letter)
+        if panel is None:
+            return []
+        groups = panel.find_all('h3')
+        if not groups:
+            return []
+        for number, heading in enumerate(groups):
+            container = heading.parent
+            items = container.find_all('li', recursive=True)
+            # Some official sections use a paragraph rather than a document list.
+            if not items:
+                continue
+            # Keep notes outside <li> as well: they can qualify the entire list.
+            for item in items:
+                if not item.get_text(' ', strip=True) or len(item.get_text(' ', strip=True)) > 900:
+                    return []
+            source_text = container.get_text('\n', strip=True)
+            source_text = re.sub(r'(?m)^([a-z][)])\n', r'\1 ', source_text)
+            body = label + '\n' + source_text
+            if len(body) > 1150:
+                return []  # Never silently truncate a required list.
+            sections.append({'id': f'official-passport-{letter}-{number}', 'kind': 'web',
+                'title': 'Pasport Malaysia Antarabangsa — '+label+' — '+heading.get_text(' ', strip=True),
+                'url': PASSPORT_SOURCE, 'snippet': body, 'score': 0.0,
+                'reference_type': 'official_complete_section'})
+    return sections if sections and len(sections) <= 32 else []
+
+
+async def fetch_passport_sections(client: httpx.AsyncClient) -> list[dict[str, object]]:
+    """Fetch one allowlisted HTTPS page with bounded time/size; redirects rejected."""
+    try:
+        async with client.stream('GET', PASSPORT_SOURCE, timeout=8.0, follow_redirects=False) as response:
+            if response.status_code != 200 or 'text/html' not in response.headers.get('content-type', ''):
+                return []
+            chunks: list[bytes] = []
+            size = 0
+            async for chunk in response.aiter_bytes():
+                size += len(chunk)
+                if size > 1_000_000:
+                    return []
+                chunks.append(chunk)
+        return parse_passport_sections(b''.join(chunks).decode('utf-8', errors='replace'))
+    except (TimeoutError, OSError, ValueError, httpx.HTTPError):
+        return []

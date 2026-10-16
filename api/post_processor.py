@@ -25,7 +25,10 @@ _PREFIX = re.compile(r"^\s*(?:>\s*)*(?:(?:[-*+]|\d+[.)])\s+|#{1,6}\s+)?")
 
 
 def _normalize(text: str) -> str:
-    return " ".join(unicodedata.normalize("NFKC", text).split())
+    # Paired Markdown emphasis and terminal full stops are presentation only.
+    # Preserve word order, case, numbers, negation and every qualification.
+    text = re.sub(r"\*\*([^*\n]+)\*\*", r"\1", text)
+    return " ".join(unicodedata.normalize("NFKC", text).split()).rstrip(".")
 
 
 def evidence_units(text: str) -> list[str]:
@@ -132,5 +135,58 @@ def reviewed_comparison_examples(question: str, contexts: Sequence[Mapping[str, 
     try:
         validate_task_alignment(question, answer)
         return validate_and_clean_response(answer, authoritative_context(contexts))
+    except ResponseValidationError:
+        return None
+
+
+_ATTRIBUTE_REQUEST = re.compile(
+    r'\b(?:edisi|edition|halaman|page|isbn|bayaran|fees?|caj|tarikh|date|tahun terbit)\b'
+    r'|(?:طبعة|رسوم|تاريخ)', re.I)
+
+
+def requests_specific_attribute(question: str) -> bool:
+    return bool(_ATTRIBUTE_REQUEST.search(question))
+
+
+def reviewed_rule_answer(question: str, contexts: Sequence[Mapping[str, object]]) -> str | None:
+    """Quote complete server-reviewed rules; never answer an extra attribute task.
+
+    This restores useful rules when a model adds an unsupported book edition or
+    paraphrases too freely. It does not loosen the evidence acceptance threshold.
+    """
+    if requests_specific_attribute(question) or task_contract(question).administrative:
+        return None
+    if task_contract(question).examples:
+        return reviewed_comparison_examples(question, contexts)
+    if not re.search(r'\b(?:ialah|adalah)\b', question, re.I):
+        return None
+    rows = [c for c in contexts if c.get('kind') == 'rule'
+            and str(c.get('id', '')).startswith('reviewed-')]
+    if not rows:
+        return None
+    text = authoritative_context(rows)
+    # Preserve every exception/wrong-example warning; do not cherry-pick clauses.
+    try:
+        return validate_and_clean_response(text, text)
+    except ResponseValidationError:
+        return None
+
+
+def complete_official_answer(contexts: Sequence[Mapping[str, object]]) -> str | None:
+    """Render whole registered sections, including source category/qualifiers."""
+    from api.intent_reranker import PASSPORT_SOURCE
+    if not contexts or any(c.get('reference_type') != 'official_complete_section'
+            or c.get('url') != PASSPORT_SOURCE
+            or not str(c.get('id', '')).startswith('official-passport-') for c in contexts):
+        return None
+    blocks = []
+    for context in contexts:
+        lines = str(context.get('snippet', '')).splitlines()
+        rendered = [('### ' + line) if index < 2 else ('- ' + line) if re.match(r'^[a-z][)]\s', line) else line
+                    for index, line in enumerate(lines)]
+        blocks.append('\n'.join(rendered))
+    text = '\n\n'.join(blocks)
+    try:
+        return validate_and_clean_response(text, authoritative_context(contexts))
     except ResponseValidationError:
         return None

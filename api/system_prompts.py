@@ -19,6 +19,12 @@ If unresolved, return {"standalone_query":null,"anchor_terms":[]}.
 
 RAG_SYSTEM_PROMPT = '''
 INTENT ALIGNMENT AND FAITHFULNESS — mandatory:
+A complete official list or a reviewed DBP rule IS sufficient evidence. Do not
+refuse merely because the source uses list fragments rather than full sentences.
+Preserve category headings and all exceptions. For a broad documents request,
+show the source's categories explicitly instead of silently choosing an applicant
+category. If a requested edition, fee or date is absent, output only the controlled
+missing-information response. An unrelated attribute must not be guessed.
 1. Answer the requested task, not merely the topic. A documents question needs
    applicable required documents; a requirements question needs eligibility or
    conditions; a procedure question needs actionable steps; an examples question

@@ -67,8 +67,8 @@ if kill -0 "$api_pid" 2>/dev/null; then
   false
 fi
 WARISAN_ROOT="$candidate" WARISAN_ENV="$private_env" bash deploy/warisan_ctl.sh start api
-"$python" - <<'PY'
-import ast, json, urllib.request
+"$python" - "$api_pid" <<'PY'
+import ast, json, urllib.request, sys
 from pathlib import Path
 # Read the version without importing the app in this unauthenticated probe process.
 module=ast.parse(Path('api/main.py').read_text())
@@ -82,7 +82,11 @@ assert health['records'] > 0, health
 assert health.get('prompt_version') == PROMPT_VERSION == '2026-10-16.grounded-v7', health
 pid=int(Path('/home/akramtaha/.warisan/run/api.pid').read_text().strip())
 assert Path(f'/proc/{pid}').is_dir()
-print('API_READY',PROMPT_VERSION,'PID',pid,'DBP records',health['records'])
+assert pid != int(sys.argv[1]), 'API PID did not change'
+assert health.get('release_build') == '2026-10-16.v7-calibration-1', health
+log=Path('/home/akramtaha/.warisan/logs/api.log').read_text(errors='replace')
+assert f'RELEASE_BUILD=2026-10-16.v7-calibration-1 PID={pid}' in log, 'Current PID startup version missing from log'
+print('API_READY',PROMPT_VERSION,'BUILD',health['release_build'],'PID',pid,'DBP records',health['records'])
 PY
 trap - ERR
 echo 'ACCURACY_PATCH_ACTIVE; existing model, tunnel and private environment preserved'

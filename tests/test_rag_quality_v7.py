@@ -379,3 +379,138 @@ def test_intent_natural_procedure_phrasing_requires_steps(q):
     assert task_contract(q).procedure
     with pytest.raises(ResponseValidationError):
         validate_task_alignment(q,'Pasport ialah dokumen perjalanan.')
+
+
+# Calibration: recover exact evidence without turning similarity into entailment.
+def test_calibration_accepts_presentation_only_but_rejects_changed_conditions():
+    source='Pemohon tidak perlu membawa pasport lama.'
+    assert validate_and_clean_response('**Pemohon tidak perlu membawa pasport lama**', source)
+    with pytest.raises(ResponseValidationError):
+        validate_and_clean_response('Pemohon perlu membawa pasport lama.', source)
+
+
+def official_markup():
+    return ''.join(f'<button>KATEGORI {letter.upper()} Kumpulan {letter}</button>' for letter in 'abcd') + ''.join(
+        f'<div id="content-{letter}"><div><h3>Lahir Dalam Negara</h3>'
+        '<p>Hanya untuk kategori ini.</p><ul>'
+        '<li><strong>a)</strong><span>MyKad asal</span></li>'
+        '<li><strong>b)</strong><span>Pasport terdahulu (Pembaharuan)</span></li>'
+        '</ul><p>Dokumen tambahan jika diperlukan.</p></div></div>' for letter in 'abcd')
+
+
+def test_official_parser_retains_all_categories_items_and_external_qualifiers():
+    from api.intent_reranker import parse_passport_sections, PASSPORT_SOURCE
+    from api.post_processor import complete_official_answer
+    rows=parse_passport_sections(official_markup())
+    assert len(rows)==4
+    answer=complete_official_answer(rows)
+    assert answer and answer.count('MyKad asal')==4
+    assert answer.count('Hanya untuk kategori ini.')==4
+    assert answer.count('Dokumen tambahan jika diperlukan.')==4
+    assert '(Pembaharuan)' in answer
+    assert all(c['url']==PASSPORT_SOURCE for c in rows)
+
+
+@pytest.mark.parametrize('mutation', ['missing-category','oversized','missing-list'])
+def test_official_parser_fails_closed_for_incomplete_or_changed_page(mutation):
+    from api.intent_reranker import parse_passport_sections
+    text=official_markup()
+    if mutation=='missing-category':text=text.replace('id="content-d"','id="other"')
+    if mutation=='oversized':text=text.replace('MyKad asal','X'*1200)
+    if mutation=='missing-list':text='<h1>Upstream unavailable</h1>'
+    assert parse_passport_sections(text)==[]
+
+
+def test_official_fetch_limits_redirects_and_checks_registered_url():
+    import httpx
+    from api.intent_reranker import fetch_passport_sections, PASSPORT_SOURCE
+    async def perform(code, content, headers=None):
+        def handler(req):
+            assert str(req.url)==PASSPORT_SOURCE
+            return httpx.Response(code,text=content,headers=headers or {'Content-Type':'text/html'})
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await fetch_passport_sections(client)
+    assert len(asyncio.run(perform(200,official_markup())))==4
+    assert asyncio.run(perform(302,'',{'location':'http://127.0.0.1/private'}))==[]
+    assert asyncio.run(perform(200,'x'*1_000_001))==[]
+
+
+def test_official_fetch_network_error_is_a_safe_miss():
+    import httpx
+    from api.intent_reranker import fetch_passport_sections
+    async def perform():
+        def handler(req):raise httpx.ConnectError('offline')
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await fetch_passport_sections(client)
+    assert asyncio.run(perform())==[]
+
+
+def test_calibrated_reviewed_rule_answers_without_model_paraphrase_or_false_refusal():
+    svc=service(Model())
+    result=asyncio.run(svc.chat(ChatRequest(question="Apakah perbezaan antara 'ialah' dengan 'adalah'? Berikan rujukan.")))
+    assert not result.insufficient_context and result.sources
+    assert 'frasa nama' in result.answer and 'frasa adjektif' in result.answer
+    assert 'Edisi' not in result.answer and not svc.llm.calls
+
+
+@pytest.mark.parametrize('query', [
+    "Nyatakan edisi ke-99 buku rujukan bagi aturan 'ialah' dan 'adalah'.",
+    'Berapakah bayaran RM999 untuk dokumen Permohonan Pasport Malaysia?',
+])
+def test_extra_attributes_do_not_use_safe_rule_or_document_shortcut(query):
+    from api.post_processor import reviewed_rule_answer
+    from api.intent_reranker import passport_documents_query
+    assert not passport_documents_query(query)
+    assert reviewed_rule_answer(query,[]) is None
+    svc=service(Model())
+    result=asyncio.run(svc._validate_generated(query,Generated(NOT_FOUND,'m','none',[]), Intent.DBP_GRAMMAR_FLOW))
+    assert result.answer==INFORMATION_NOT_SPECIFIED and not result.contexts and result.insufficient
+
+
+def test_official_complete_sections_are_validated_without_llm_invented_summary():
+    from api.intent_reranker import parse_passport_sections
+    from api.post_processor import complete_official_answer
+    rows=parse_passport_sections(official_markup());text=complete_official_answer(rows)
+    svc=service(Model())
+    result=asyncio.run(svc._validate_generated('Senaraikan dokumen permohonan pasport Malaysia.',
+        Generated(text,'official-extract-v1','official_document_sections',rows,cacheable=False),Intent.GENERAL_KNOW_FLOW))
+    assert not result.insufficient and result.contexts and not result.cacheable
+    assert result.answer.count('MyKad asal')==4 and not svc.llm.calls
+
+
+def test_registry_section_metadata_does_not_authorize_altered_answer():
+    from api.intent_reranker import parse_passport_sections
+    rows=parse_passport_sections(official_markup())
+    svc=service(Model())
+    result=asyncio.run(svc._validate_generated('Senaraikan dokumen permohonan pasport Malaysia.',
+        Generated('Bayaran ialah RM999.','official-extract-v1','official_document_sections',rows),Intent.GENERAL_KNOW_FLOW))
+    assert result.insufficient and not result.contexts
+
+
+def test_official_query_scope_does_not_assume_country_or_handle_unrelated_services():
+    from api.intent_reranker import passport_documents_query
+    assert passport_documents_query('Senaraikan dokumen permohonan pasport Malaysia.')
+    assert not passport_documents_query('Senaraikan dokumen permohonan pasport.')
+    assert not passport_documents_query('Senaraikan dokumen visa Malaysia.')
+
+
+def test_official_document_handler_precedes_general_vector_gate(monkeypatch):
+    from api.intent_reranker import parse_passport_sections
+    rows=parse_passport_sections(official_markup())
+    fetch=AsyncMock(return_value=rows)
+    monkeypatch.setattr('api.main.fetch_passport_sections',fetch)
+    svc=service(Model())
+    svc._retrieve_general=AsyncMock(side_effect=AssertionError('complete official sections must precede vectors'))
+    result=asyncio.run(svc.chat(ChatRequest(question='Senaraikan dokumen permohonan pasport Malaysia.')))
+    assert not result.insufficient_context and result.sources
+    assert result.retrieval_source=='official_document_sections'
+    assert not svc.llm.calls and fetch.await_count==1
+
+
+def test_missing_service_still_halts_before_official_fetch(monkeypatch):
+    fetch=AsyncMock(side_effect=AssertionError('ambiguous service must not retrieve'))
+    monkeypatch.setattr('api.main.fetch_passport_sections',fetch)
+    svc=service()
+    result=asyncio.run(svc.chat(ChatRequest(question='Apakah syarat perkhidmatan ini?')))
+    assert result.intent=='clarify' and result.answer.startswith('Perkhidmatan yang manakah')
+    assert not result.sources and fetch.await_count==0
