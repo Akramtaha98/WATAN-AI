@@ -1,0 +1,20 @@
+{
+  "revision": "0a2f168",
+  "checks": [
+    {
+      "name": "integration",
+      "status": "pass",
+      "url": "https://github.com/Akramtaha98/WANTAN-AI/actions/runs/38923808013/job/117050113224"
+    },
+    {
+      "name": "PR integration",
+      "status": "pass",
+      "url": "https://github.com/Akramtaha98/WANTAN-AI/actions/runs/38923818820/job/117050150886"
+    },
+    {
+      "name": "website-and-layout",
+      "status": "pass",
+      "url": "https://github.com/Akramtaha98/WANTAN-AI/actions/runs/38923818778/job/117050150637"
+    }
+  ]
+}
