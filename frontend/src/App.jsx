@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnswerMarkdown } from "./lib/answer-markdown.js";
 import {
   ArrowUp,
+  Paperclip,
+  Image as ImageIcon,
   BookMarked,
   Check,
   ChevronDown,
@@ -53,7 +55,7 @@ function Brand() {
 function StatusPill({ health }) {
   const ready = health?.status === "ready";
   return (
-    <div className={`status-pill ${ready ? "is-ready" : "is-waiting"}`} title={ready ? "Semua sistem tersedia" : "Sistem sedang disemak"}>
+    <div className={`status-pill ${ready ? "is-ready" : "is-waiting"}`} title={ready ? "Perkhidmatan teks tersedia" : "Sistem sedang disemak"}>
       <span className="status-dot" />
       <span>{ready ? "Sedia" : "Mod terhad"}</span>
     </div>
@@ -165,8 +167,9 @@ function Welcome({ onSelect }) {
   return (
     <section className="welcome" aria-labelledby="welcome-title">
       <div className="welcome-kicker"><span className="studio-dot" /> WATAN AI / Bahasa Melayu</div>
-      <h1 id="welcome-title">Bahasa lebih tepat.<br /><em>Idea lebih jelas.</em></h1>
-      <p className="welcome-copy">Daripada ejaan harian kepada persoalan yang lebih mendalam. Jawapan ringkas apabila sesuai, carian bersumber apabila diperlukan.</p>
+      <div className="songket-emblem" aria-hidden="true">✳</div>
+      <h1 id="welcome-title">Selamat datang.<br /><em>Apa yang boleh saya bantu?</em></h1>
+      <p className="welcome-copy">Ruang untuk bertanya, memahami dan menyusun idea. Bahasa Melayu, dengan lebih yakin.</p>
       <div className="question-paths">
         {groups.map(({label,caption,icon:Icon,items},index) => (
           <section className={`question-path path-${index}`} key={label} aria-label={label}>
@@ -339,7 +342,7 @@ function Message({ message }) {
       <div className="message-column">
         <div className="message-author">{assistant ? "WATAN AI" : "Anda"}</div>
         <div className="message-bubble">
-          {assistant ? <AnswerMarkdown>{message.content}</AnswerMarkdown> : <p>{message.content}</p>}
+          {assistant ? <AnswerMarkdown>{message.content}</AnswerMarkdown> : <>{message.attachmentName && <span className="sent-attachment"><ImageIcon size={14}/>{message.attachmentName}</span>}<p>{message.content}</p></>}
         </div>
         {assistant && message.meta && (
           <>
@@ -383,53 +386,23 @@ function Message({ message }) {
   );
 }
 
-const DEEP_PROGRESS_STAGES = [
-  "Memahami maksud dan bahagian soalan",
-  "Mencari petikan yang berkaitan",
-  "Membandingkan peraturan dan kemungkinan jawapan",
-  "Menyemak ketepatan sebelum menjawab",
-];
-
-function ThinkingMessage({ deep }) {
-  const [stage, setStage] = useState(0);
+function ThinkingMessage({ started }) {
+  const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
-    if (!deep) return undefined;
-    const timers = [2200, 5200, 8800].map((delay, index) =>
-      window.setTimeout(() => setStage(index + 1), delay));
-    return () => timers.forEach(window.clearTimeout);
-  }, [deep]);
-
-  return (
-    <article className="message-row assistant" aria-live="polite">
-      <div className="assistant-avatar is-thinking"><Sparkles size={17} /></div>
-      <div className="message-column">
-        <div className="message-author">WATAN AI</div>
-        {deep ? (
-          <div className="deep-progress">
-            <div className="deep-progress-title"><Sparkles size={15} /><strong>Penaakulan mendalam</strong><span>Lebih teliti, sedikit perlahan</span></div>
-            <ol>
-              {DEEP_PROGRESS_STAGES.map((label, index) => (
-                <li className={index < stage ? "is-done" : index === stage ? "is-active" : ""} key={label}>
-                  <span>{index < stage ? <Check size={12} /> : index + 1}</span>
-                  {label}
-                </li>
-              ))}
-            </ol>
-            <small>Gambaran proses sahaja; kemajuan ini bukan pengesahan ketepatan jawapan.</small>
-          </div>
-        ) : (
-          <div className="thinking-card">
-            <span /><span /><span />
-            <p>Menyediakan jawapan…</p>
-          </div>
-        )}
-      </div>
-    </article>
-  );
+    const update = () => setElapsed((performance.now() - started) / 1000);
+    update();
+    const timer = window.setInterval(update, 100);
+    return () => window.clearInterval(timer);
+  }, [started]);
+  return <div className="processing-status" role="status">
+    <LoaderCircle size={16} className="processing-spinner" />
+    <span>Menganalisis…</span><time aria-hidden="true">{elapsed.toFixed(1)}s</time>
+  </div>;
 }
 
-function Composer({ value, onChange, onSubmit, disabled, demo, deepThinking, onToggleDeepThinking, hasHistory }) {
+function Composer({ value, onChange, onSubmit, disabled, demo, deepThinking, onToggleDeepThinking, hasHistory, attachment, onFile, onRemoveFile, visionReady, uploadError }) {
   const textarea = useRef(null);
+  const fileInput = useRef(null);
   useEffect(() => {
     const node = textarea.current;
     if (!node) return;
@@ -438,7 +411,7 @@ function Composer({ value, onChange, onSubmit, disabled, demo, deepThinking, onT
   }, [value]);
 
   function handleKeyDown(event) {
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       onSubmit();
     }
@@ -446,8 +419,11 @@ function Composer({ value, onChange, onSubmit, disabled, demo, deepThinking, onT
 
   return (
     <div className="composer-wrap">
-      <div className="route-preview" aria-live="polite"><span className="route-preview-label">MOD AUTOMATIK</span><span>{!value.trim() ? "Jawapan disesuaikan dengan soalan anda" : directAnswerFor({question:value,history:hasHistory ? [{}] : [],reasoning_mode:deepThinking ? "deep" : "auto"}) ? "Jawapan langsung · tanpa carian" : "Carian & rujukan · semakan bukti"}</span></div>
-      <div className={`composer ${disabled ? "is-disabled" : ""}`}>
+      <div className="route-preview" aria-live="polite"><span className="route-preview-label">MOD AUTOMATIK</span><span>{attachment ? "Analisis imej · berdasarkan lampiran" : !value.trim() ? "Jawapan disesuaikan dengan soalan anda" : directAnswerFor({question:value,history:hasHistory ? [{}] : [],reasoning_mode:deepThinking ? "deep" : "auto"}) ? "Jawapan langsung · tanpa carian" : "Carian & rujukan · semakan bukti"}</span></div>
+      <div className={`composer ${disabled ? "is-disabled" : ""}`}
+        onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (!disabled) onFile(e.dataTransfer.files); }}>
+        {attachment && <div className="attachment-preview"><img src={attachment.preview} alt="Pratonton imej yang dilampirkan" /><span>{attachment.name}<small>Imej tidak disimpan dalam sejarah pelayar</small></span><button className="icon-button" onClick={onRemoveFile} disabled={disabled} aria-label="Buang imej"><X size={15}/></button></div>}
+        {uploadError && <p className="upload-error" role="alert">{uploadError}</p>}
         <textarea
           ref={textarea}
           value={value}
@@ -461,21 +437,23 @@ function Composer({ value, onChange, onSubmit, disabled, demo, deepThinking, onT
         />
         <div className="composer-bottom">
           <div className="composer-options">
+            <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { onFile(e.target.files); e.target.value = ""; }} />
+            <button type="button" className="attachment-button" onClick={() => fileInput.current?.click()} disabled={disabled || !visionReady} aria-label="Lampirkan imej" title={visionReady ? "Lampirkan imej · JPEG, PNG, WebP · maksimum 2 MB" : "Analisis imej belum tersedia pada pelayan"}><Paperclip size={18}/></button>
             <button
               type="button"
               className={`reasoning-toggle ${deepThinking ? "is-active" : ""}`}
               onClick={onToggleDeepThinking}
               disabled={disabled}
               aria-pressed={deepThinking}
-              title="Gunakan semakan bukti tambahan"
+              title="Semakan bukti tambahan; proses dalaman tidak dipaparkan"
             >
               <Sparkles size={14} />
               <span>Carian mendalam</span>
-              <i aria-hidden="true" />
+
             </button>
-            <span className="composer-hint">{value.length ? `${value.length}/${MAX_QUESTION_LENGTH}` : deepThinking ? "Lebih perlahan · semakan tambahan" : "Enter untuk hantar · Shift + Enter untuk baris baharu"}</span>
+            <span className="composer-hint">{!visionReady ? "Analisis imej belum diaktifkan" : value.length ? `${value.length}/${MAX_QUESTION_LENGTH}` : deepThinking ? "Lebih perlahan · semakan tambahan" : "Enter untuk hantar · Shift + Enter untuk baris baharu"}</span>
           </div>
-          <button className="composer-send" onClick={onSubmit} disabled={disabled || value.trim().length < 2} aria-label="Hantar soalan">
+          <button className="composer-send" onClick={onSubmit} disabled={disabled || (!attachment && value.trim().length < 2)} aria-label="Hantar soalan">
             <ArrowUp size={19} strokeWidth={2.4} />
           </button>
         </div>
@@ -489,6 +467,12 @@ export default function App() {
   const [chatState, setChatState] = useState(() => loadChatHistory());
   const [question, setQuestion] = useState("");
   const [loading, setLoading] = useState(false);
+  const [attachment, setAttachment] = useState(null);
+  const [uploadError, setUploadError] = useState("");
+  const [streamText, setStreamText] = useState("");
+  const [requestStarted, setRequestStarted] = useState(0);
+  const uploadVersion = useRef(0);
+  useEffect(() => () => { if (attachment?.preview) URL.revokeObjectURL(attachment.preview); }, [attachment]);
   const [pendingSessionId, setPendingSessionId] = useState(null);
   const [error, setError] = useState(null);
   const [storageError, setStorageError] = useState(false);
@@ -564,43 +548,74 @@ export default function App() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, loading, chatState.activeSessionId]);
 
-  async function submitQuestion(forcedQuestion, appendUser = true, forceDeepThinking = deepThinking) {
-    const prompt = (forcedQuestion ?? question).trim();
+  function clearAttachment() {
+    uploadVersion.current += 1;
+    setAttachment(null);
+    setUploadError("");
+  }
+  async function selectFile(files) {
+    const version = ++uploadVersion.current;
+    setUploadError("");
+    setAttachment(null);
+    if (!health?.capabilities?.vision) { setUploadError("Analisis imej belum tersedia pada pelayan."); return; }
+    if (files.length !== 1) { setUploadError("Lampirkan satu imej pada satu masa."); return; }
+    const file = files[0];
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 2_000_000) {
+      setUploadError("Gunakan JPEG, PNG atau WebP di bawah 2 MB."); return;
+    }
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(file);
+      });
+      if (uploadVersion.current !== version) return;
+      setAttachment({ dataUrl, preview:URL.createObjectURL(file), name:file.name });
+    } catch { setUploadError("Imej tidak dapat dibaca. Sila cuba semula."); }
+  }
+
+  async function submitQuestion(forcedQuestion, appendUser = true, forceDeepThinking = deepThinking, imageOverride = undefined) {
+    const prompt = (forcedQuestion ?? question).trim() || (attachment ? "Ringkaskan maksud imej ini dan perkara utama yang perlu saya fahami." : "");
     if (prompt.length < 2 || loading) return;
+    const image = imageOverride === undefined ? attachment?.dataUrl : imageOverride;
     const sessionId = chatState.activeSessionId || crypto.randomUUID();
     const startingMessages = activeSession?.messages || [];
     const nextMessages = appendUser
-      ? [...startingMessages, { id: crypto.randomUUID(), role: "user", content: prompt }]
+      ? [...startingMessages, { id: crypto.randomUUID(), role: "user", content: prompt, ...(image ? { attachmentName: attachment?.name || "Imej dilampirkan" } : {}) }]
       : startingMessages;
     setQuestion("");
     setError(null);
     setLoading(true);
+    setStreamText("");
+    setRequestStarted(performance.now());
     setPendingSessionId(sessionId);
     setChatState((current) => updateConversation(current, sessionId, nextMessages));
     try {
       const history = startingMessages.slice(-6).map(({ role, content }) => ({ role, content }));
       const memory = relevantFeedback(prompt);
-      const response = await askQuestion(prompt, history, undefined, forceDeepThinking ? "deep" : "auto", [], sessionId);
+      const response = await askQuestion(prompt, history, undefined, forceDeepThinking ? "deep" : "auto", [], sessionId, {stream:true, image, onDelta:setStreamText});
       setChatState((current) => {
         const target = current.sessions.find((session) => session.id === sessionId);
         const targetMessages = target?.messages || nextMessages;
-        return updateConversation(current, sessionId, [...targetMessages, {
+        const updated = updateConversation(current, sessionId, [...targetMessages, {
           id: crypto.randomUUID(),
           role: "assistant",
           question: prompt,
           content: response.answer,
           meta: response,
         }]);
+        return current.activeSessionId === sessionId ? updated : {...updated,activeSessionId:current.activeSessionId};
       });
+      clearAttachment();
     } catch (requestError) {
-      setError({ message: requestError.message, prompt, sessionId, deepThinking: forceDeepThinking });
+      setError({ message: requestError.message, prompt, sessionId, deepThinking: forceDeepThinking, image });
     } finally {
       setLoading(false);
+      setStreamText("");
       setPendingSessionId(null);
     }
   }
 
   function startNewConversation() {
+    clearAttachment();
     setChatState((current) => ({ ...current, activeSessionId: null }));
     setQuestion("");
     setError(null);
@@ -608,6 +623,7 @@ export default function App() {
   }
 
   function selectConversation(sessionId) {
+    clearAttachment();
     setChatState((current) => ({ ...current, activeSessionId: sessionId }));
     setError(null);
     setSidebarOpen(false);
@@ -639,7 +655,7 @@ export default function App() {
           <div className="mobile-brand"><Brand /></div>
           <div className="topbar-title">
             <span>{activeSession?.title || "Khidmat Nasihat Bahasa"}</span>
-            <small>{health?.mode === "vercel-demo" ? "Demo QA Melayu · dinilai Qwen3" : "Pembantu bahasa · langsung & bersumber"}</small>
+            <small>{health?.mode === "ui-fixture" ? "Pratonton tempatan · data ujian" : health?.mode === "vercel-demo" ? "Demo QA Melayu · dinilai Qwen3" : "Pembantu bahasa · langsung & bersumber"}</small>
           </div>
           <StatusPill health={health} />
           <button
@@ -660,12 +676,12 @@ export default function App() {
           ) : (
             <div className="message-list">
               {messages.map((message) => <Message key={message.id} message={message} />)}
-              {loading && pendingSessionId === chatState.activeSessionId && <ThinkingMessage deep={deepThinking} />}
+              {loading && pendingSessionId === chatState.activeSessionId && <><ThinkingMessage started={requestStarted} />{streamText && <Message message={{role:"assistant",content:streamText}} />}</>}
               {error?.sessionId === chatState.activeSessionId && (
                 <div className="error-card" role="alert">
                   <HelpCircle size={18} />
                   <div><strong>Jawapan tidak dapat dijana</strong><p>{error.message}</p></div>
-                  <button onClick={() => submitQuestion(error.prompt, false, error.deepThinking)}>Cuba lagi</button>
+                  <button onClick={() => submitQuestion(error.prompt, false, error.deepThinking, error.image)}>Cuba lagi</button>
                 </div>
               )}
               <div ref={bottomRef} />
@@ -676,6 +692,8 @@ export default function App() {
         {storageError && <p role="alert">Sejarah tidak dapat disimpan pada peranti ini. Salin jawapan penting sebelum menutup halaman.</p>}
         <Composer
           hasHistory={messages.length > 0}
+          attachment={attachment} onFile={selectFile} onRemoveFile={clearAttachment}
+          visionReady={Boolean(health?.capabilities?.vision)} uploadError={uploadError}
           value={question}
           onChange={setQuestion}
           onSubmit={() => submitQuestion()}

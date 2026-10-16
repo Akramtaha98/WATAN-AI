@@ -58,7 +58,7 @@ assert expected <= imports, expected-imports
 print('V7_MODULE_IMPORTS_OK')
 MODULES
 serving_site=$("$python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
-PYTHONPATH="$serving_site${PYTHONPATH:+:$PYTHONPATH}" "$test_python" -m pytest -q tests/test_rag_quality_v7.py tests/test_response_guards.py tests/test_production_backend.py tests/test_deployment_config.py tests/test_connection_monitor.py
+PYTHONPATH="$serving_site${PYTHONPATH:+:$PYTHONPATH}" "$test_python" -m pytest -q tests/test_multimodal.py tests/test_rag_quality_v7.py tests/test_response_guards.py tests/test_production_backend.py tests/test_deployment_config.py tests/test_connection_monitor.py
 # Mark a manual API stop so its watchdog cannot race the update.
 api_stopped=1
 WARISAN_ROOT="$candidate" WARISAN_ENV="$private_env" bash deploy/warisan_ctl.sh stop api
@@ -83,9 +83,11 @@ assert health.get('prompt_version') == PROMPT_VERSION == '2026-10-16.grounded-v7
 pid=int(Path('/home/akramtaha/.warisan/run/api.pid').read_text().strip())
 assert Path(f'/proc/{pid}').is_dir()
 assert pid != int(sys.argv[1]), 'API PID did not change'
-assert health.get('release_build') == '2026-10-16.v7-calibration-2', health
+RELEASE_BUILD=next(ast.literal_eval(node.value) for node in module.body if isinstance(node, ast.Assign)
+                   and any(isinstance(t, ast.Name) and t.id=='RELEASE_BUILD' for t in node.targets))
+assert health.get('release_build') == RELEASE_BUILD, health
 log=Path('/home/akramtaha/.warisan/logs/api.log').read_text(errors='replace')
-assert f'RELEASE_BUILD=2026-10-16.v7-calibration-2 PID={pid}' in log, 'Current PID startup version missing from log'
+assert f'RELEASE_BUILD={RELEASE_BUILD} PID={pid}' in log, 'Current PID startup version missing from log'
 print('API_READY',PROMPT_VERSION,'BUILD',health['release_build'],'PID',pid,'DBP records',health['records'])
 PY
 trap - ERR

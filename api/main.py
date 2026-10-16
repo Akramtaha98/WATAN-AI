@@ -106,6 +106,7 @@ from api.system_prompts import (task_prompt, task_contract, RAG_SYSTEM_PROMPT,
 from api.post_processor import (validate_and_clean_response, validate_task_alignment,
                                 authoritative_context, ResponseValidationError, reviewed_comparison_examples,
                                 reviewed_rule_answer, complete_official_answer, requests_specific_attribute)
+from api.vision import VisionClient, VisionError, ImageInputError, MAX_DATA_URL
 from api.intent_reranker import rerank_contexts, passport_documents_query, fetch_passport_sections
 VERIFY_SYSTEM += COMPLETENESS_VERIFIER_SUFFIX
 REPAIR_SYSTEM += RAG_SYSTEM_PROMPT
@@ -120,7 +121,7 @@ NOT_FOUND = "Berdasarkan rujukan DBP yang sedia ada, tiada maklumat khusus menge
 # ════════════════════════════════════════════════════════════════════════════
 # 1. Settings
 # ════════════════════════════════════════════════════════════════════════════
-RELEASE_BUILD = "2026-10-16.v7-calibration-2"
+RELEASE_BUILD = "2026-10-17.multimodal-ui-1"
 PROMPT_VERSION = "2026-10-16.grounded-v7"     # bump whenever a prompt, router rule or post-processing step changes answers
 
 
@@ -202,6 +203,9 @@ class Settings:
     rate_limit_per_min: int = 30        # per client (X-Client-IP from the gateway, else socket address); 0 = off
     admin_token: str = ""               # required for POST /api/cache/clear ("" = endpoint disabled)
     dataset_version: str = ""           # bump when the DBP / knowledge data changes -> old cached answers stop being served
+    vision_base_url: str = "http://127.0.0.1:8092/v1"
+    vision_model: str = ""
+    vision_api_key: str = ""
     cache_version: str = ""             # manual bump to invalidate every cached answer after a correction
 
     @classmethod
@@ -1529,6 +1533,7 @@ def is_followup(q: str, history: list[dict]) -> bool:
 # 9. Orchestrator
 # ════════════════════════════════════════════════════════════════════════════
 class ChatRequest(BaseModel):
+    image: Optional[str] = Field(None, max_length=MAX_DATA_URL)
     question: str = Field(..., min_length=1, max_length=2000)
     use_cache: bool = True
     prompt_mode: Optional[str] = None            # A/B testing only: full | compact | minimal (result is never cached)
@@ -2167,6 +2172,7 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
             emb = Embedder(s.embed_model, s.rag_device, s.rag_use_fp16)
             await asyncio.to_thread(emb.load)
         client = llm or VLLMClient(s)
+        app.state.vision = VisionClient(s.vision_base_url, s.vision_model, s.vision_api_key)
         cache = SemanticCache(s.cache_capacity, s.cache_threshold, s.cache_ttl_s)
         cache.version = "|".join([PROMPT_VERSION, RELEASE_BUILD, s.dbp_model, s.general_model, s.dbp_collection,
                                   s.general_collection, s.dataset_version, s.cache_version])
@@ -2214,6 +2220,7 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
         await indexer.drain()
         await asyncio.to_thread(cache.save, s.cache_path)
         await web.aclose()
+        await app.state.vision.aclose()
         if hasattr(client, "aclose"):
             await client.aclose()
 
@@ -2231,8 +2238,6 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
         if request.method == "OPTIONS" or request.url.path not in ("/api/chat", "/api/translate", "/api/feedback"):
             return await call_next(request)
         length = request.headers.get("content-length", "")
-        if length.isdigit() and int(length) > 32768:
-            return JSONResponse({"detail": "request too large"}, status_code=413)
         trusted = False
         if s.gateway_token:
             sent = request.headers.get("x-gateway-token", "")
@@ -2241,6 +2246,17 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
             trusted = True
         elif s.require_gateway_token:
             return JSONResponse({"detail": "server misconfigured"}, status_code=503)
+        image_upload = trusted and request.url.path == "/api/chat" and request.headers.get("x-image-upload") == "1"
+        body_limit = 2_900_000 if image_upload else 32768
+        if length.isdigit() and int(length) > body_limit:
+            return JSONResponse({"detail": "request too large"}, status_code=413)
+        chunks, received = [], 0
+        async for chunk in request.stream():
+            received += len(chunk)
+            if received > body_limit:
+                return JSONResponse({"detail": "request too large"}, status_code=413)
+            chunks.append(chunk)
+        request._body = b"".join(chunks)  # replay the bounded body to FastAPI's JSON parser
         if s.rate_limit_per_min > 0:
             client = (request.headers.get("x-client-ip", "")[:64] if trusted else "") or (request.client.host if request.client else "?")
             now = time.monotonic()
@@ -2258,7 +2274,18 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
     @app.post("/api/chat", response_model=ChatResponse)
     async def chat(req: ChatRequest):
         try:
+            if req.image is not None:
+                started = time.perf_counter()
+                answer, insufficient = await asyncio.wait_for(
+                    app.state.vision.analyze(req.question, req.image), s.request_timeout_s)
+                return ChatResponse(answer=answer, intent="IMAGE_UNDERSTANDING", model_used=s.vision_model,
+                    retrieval_source="user_image", response_time_ms=(time.perf_counter()-started)*1000,
+                    insufficient_context=insufficient, contexts=[], conversation_id=req.conversation_id)
             return await asyncio.wait_for(app.state.svc.chat(req), s.request_timeout_s)
+        except ImageInputError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        except VisionError as e:
+            raise HTTPException(status_code=503, detail=str(e))
         except LLMError as e:
             log.error("LLM unavailable: %s", e)
             raise HTTPException(status_code=503, detail="Model server tidak tersedia buat masa ini.")
@@ -2280,7 +2307,8 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
                 "prompt_version": PROMPT_VERSION, "release_build": RELEASE_BUILD, "vllm": vllm_ok, "models": models,
                 "model": s.dbp_model, "collection": s.dbp_collection,
                 "records": svc.dbp_dense.count() if svc.dbp_dense else 0,
-                "capabilities": {"translation": True, "jawi": False, "feedback": True},
+                "capabilities": {"translation": True, "jawi": False, "feedback": True,
+                                 "vision": await app.state.vision.ready(), "image_max_bytes": 2_000_000},
                 "dbp_model_loaded": s.dbp_model in models,
                 "retrieval": {"rules": len(svc.rules.rows), "kg_triples": len(svc.kg.rows),
                               "dbp_dense": svc.dbp_dense is not None, "general_hybrid": svc.general is not None,

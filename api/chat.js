@@ -1,3 +1,4 @@
+import { createDelivery } from "./_lib/stream-response.js";
 import { directResponse } from "./_lib/question-routing.js";
 import { backendRequest } from "./_lib/backend.js";
 import { createChatResponse } from "./_lib/chat-core.js";
@@ -62,7 +63,10 @@ async function callRagBackend(body, clientIp = "") {
     e.statusCode = 422;
     throw e;
   }
-  const payload = { question, use_cache: body?.use_cache !== false };
+  if (body?.image != null && (typeof body.image !== "string" || body.image.length > 2_800_000 || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(body.image))) {
+    throw Object.assign(new Error("Gunakan imej JPEG, PNG atau WebP di bawah 2 MB."), { statusCode: 422 });
+  }
+  const payload = { ...(body?.image != null ? {image:body.image} : {}), question, use_cache: body?.use_cache !== false };
   if (CONV_ID_RE.test(String(body?.conversation_id || ""))) payload.conversation_id = body.conversation_id;
   if (Array.isArray(body?.history)) {
     payload.history = body.history.slice(-6).map((h) => ({
@@ -95,24 +99,26 @@ export default async function handler(request, response) {
   if (request.method !== "POST") return response.status(405).json({ detail: "Kaedah tidak dibenarkan." });
   const ip = String(request.headers["x-forwarded-for"] || request.socket?.remoteAddress || "unknown").split(",")[0].trim();
   if (!allowed(ip)) return response.status(429).json({ detail: "Terlalu banyak permintaan. Cuba lagi sebentar." });
+  const delivery = createDelivery(request, response);
   try {
     const direct = directResponse(request.body);
-    if (direct) return response.status(200).json(direct);
+    if (direct) return delivery.success(direct);
     const rag = await callRagBackend(request.body, ip);
-    if (rag.result) return response.status(200).json(rag.result);
+    if (rag.result) return delivery.success(rag.result);
     if (rag.configured && process.env.ALLOW_DEMO_FALLBACK !== "1") {
       // Never silently answer from the synthetic demo dataset when the real backend is configured but down.
-      return response.status(503).json({ detail: "Perkhidmatan Warisan sedang tidak tersedia. Sila cuba lagi sebentar." });
+      return delivery.error(503, "Perkhidmatan Warisan sedang tidak tersedia. Sila cuba lagi sebentar.");
     }
-    if (process.env.DEMO_MODE !== "1") return response.status(503).json({ detail: "Backend belum dikonfigurasi." });
+    if (process.env.DEMO_MODE !== "1") return delivery.error(503, "Backend belum dikonfigurasi.");
+    if (request.body?.image != null) return delivery.error(503, "Analisis imej memerlukan pelayan visi yang aktif.");
     const oidcToken = request.headers["x-vercel-oidc-token"];
     const demo = await createChatResponse(request.body, { token: oidcToken });
-    return response.status(200).json({ api_version: "1", cached: false, retrieval_method: "demo-fixtures",
+    return delivery.success({ api_version: "1", cached: false, retrieval_method: "demo-fixtures",
       insufficient_context: false, conversation_id: null, ...demo });
   } catch (error) {
     console.error("chat request failed:", error?.message || error);
     const status = Number(error.statusCode) || 503;
     const detail = status < 500 ? error.message : "Perkhidmatan belum tersedia. Sila cuba lagi sebentar.";
-    return response.status(status).json({ detail });
+    return delivery.error(status, detail);
   }
 }

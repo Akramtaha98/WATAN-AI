@@ -11,6 +11,7 @@ export async function backendRequest(path, { body, ip = '', fetcher = fetch } = 
     const response = await fetcher(`${base}/api/${path}`, {
       method: body === undefined ? 'GET' : 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Gateway-Token': process.env.GATEWAY_TOKEN,
+        ...(body?.image != null ? {'X-Image-Upload':'1'} : {}),
         ...(ip ? { 'X-Client-IP': ip.slice(0, 64) } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: controller.signal,
     });

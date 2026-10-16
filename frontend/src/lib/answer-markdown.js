@@ -1,4 +1,5 @@
 import React from "react";
+import { hideReasoning } from "./stream.js";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -20,5 +21,5 @@ export function AnswerMarkdown({ children }) {
   return React.createElement(ReactMarkdown, {
     remarkPlugins: [remarkGfm],
     components: { a: AnswerLink, img: ({ alt }) => React.createElement("span", null, alt || "") },
-  }, children);
+  }, hideReasoning(children));
 }

@@ -10,7 +10,7 @@ const directAnswers = [
 ];
 
 export function directAnswerFor(body) {
-  if (body?.reasoning_mode === "deep" || (Array.isArray(body?.history) && body.history.length)) return null;
+  if (body?.image != null || body?.reasoning_mode === "deep" || (Array.isArray(body?.history) && body.history.length)) return null;
   const q = String(body?.question || body?.message || "").normalize("NFKC").toLowerCase()
     .replace(/[‘’'“”"]/g, "").replace(/[?.!]+$/g, "").replace(/\s+/g, " ").trim();
   if (q.length > 130) return null;

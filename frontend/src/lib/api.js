@@ -1,3 +1,4 @@
+import { readAnswerStream, hideReasoning } from "./stream.js";
 async function parseResponse(response) {
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -24,7 +25,7 @@ function normalizeSource(x, i) {
 
 export function normalizeChatResponse(payload) {
   return {
-    answer: String(payload?.answer || "").trim(),
+    answer: hideReasoning(payload?.answer).trim(),
     answerMode: payload?.answer_mode === "direct" ? "direct" : "research",
     searchPerformed: payload?.search_performed !== false,
     question: String(payload?.question || "").trim(),
@@ -55,12 +56,15 @@ export function normalizeChatResponse(payload) {
   };
 }
 
-export async function askQuestion(question, history = [], fetcher = fetch, reasoningMode = "auto", feedbackMemory = [], conversationId = null) {
+export async function askQuestion(question, history = [], fetcher = fetch, reasoningMode = "auto", feedbackMemory = [], conversationId = null, options = {}) {
   const response = await fetcher("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, history, reasoning_mode: reasoningMode, feedback_memory: feedbackMemory, conversation_id: conversationId }),
+    body: JSON.stringify({ question, history, reasoning_mode: reasoningMode, feedback_memory: feedbackMemory, conversation_id: conversationId, ...(options.stream ? {stream:true} : {}), ...(options.image ? {image:options.image} : {}) }),
   });
+  if (response.ok && response.headers?.get('content-type')?.includes('text/event-stream')) {
+    return normalizeChatResponse(await readAnswerStream(response, options.onDelta));
+  }
   return normalizeChatResponse(await parseResponse(response));
 }
 

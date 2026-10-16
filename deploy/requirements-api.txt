@@ -8,3 +8,6 @@ numpy>=1.26
 chromadb>=0.5
 sentence-transformers>=3.0
 torch            # use the CUDA build already present in rag_env
+
+Pillow>=10.4,<13
+beautifulsoup4>=4.12,<5
