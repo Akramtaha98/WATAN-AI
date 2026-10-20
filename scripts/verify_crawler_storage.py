@@ -52,6 +52,18 @@ async def verify(root):
     restarted = KnowledgeIndexer(settings, Embeddings(), store)
     assert await restarted.ingest_once() == 0
     assert store.count() == 1
+    import hashlib
+    url='https://dbp.gov.my/test-wrapper/'
+    doc_id=hashlib.sha1(url.encode()).hexdigest()[:12]
+    store.upsert(['wrapper','keep-news'], ['Wrapper menu','Unrelated news'], np.array([[1.,0.],[1.,0.]]),
+                 [{'doc_id':doc_id,'source_type':'dbp_document'},{'doc_id':doc_id,'source_type':'rss'}])
+    withdrawals=root/'withdraw.jsonl'
+    withdrawals.write_text(json.dumps({'source_url':url,'withdraw_doc_id':doc_id})+'\n')
+    withdrawal_indexer=KnowledgeIndexer(Settings(live_jsonl_path=str(withdrawals),live_offset_path=str(root/'withdraw.offset')),Embeddings(),store)
+    await withdrawal_indexer.ingest_once()
+    assert store.get(ids=['wrapper'])['ids']==[]
+    assert store.get(ids=['keep-news'])['ids']==['keep-news']
+    print('DBP_WITHDRAWAL_SCOPE_OK: only the crawler-owned matching DBP document was removed')
     state = StateDB(str(root / 'queue.sqlite3'))
     state.enqueue_wiki({'Article': {'revid': 7}}, 'saved-cursor')
     state.enqueue_rss({'url': 'https://example.test/article', 'body': 'saved body'})

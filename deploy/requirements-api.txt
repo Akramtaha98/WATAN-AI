@@ -11,3 +11,7 @@ torch            # use the CUDA build already present in rag_env
 
 Pillow>=10.4,<13
 beautifulsoup4>=4.12,<5
+
+# Public document extraction
+pypdf>=5
+python-docx>=1.1

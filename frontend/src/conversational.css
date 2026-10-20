@@ -127,3 +127,18 @@ button:focus-visible,textarea:focus-visible,input:focus-visible { outline:2px so
 .sidebar .status-pill.is-ready { color:#285441; background:#e3eee6; }
 .sidebar .history-count { color:var(--ink-soft); background:var(--line); }
 [data-theme="dark"] .sidebar .status-pill.is-ready { color:#c8e4cf; background:#293b2e; }
+
+.compare-trigger { margin: .7rem 0; border: 1px solid currentColor; border-radius: 12px; padding: .6rem .9rem; background: transparent; color: inherit; cursor: pointer; }
+.preference-panel { margin: 1rem 0; padding: 1rem; border: 1px solid #768a80; border-radius: 16px; }
+.preference-panel > p { font-size: .88rem; opacity: .8; }
+.preference-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; margin: 1rem 0; }
+.preference-options article { padding: 1rem; border: 1px solid #768a8066; border-radius: 12px; overflow-wrap: anywhere; }
+.preference-panel button { padding: .65rem 1rem; border-radius: 10px; border: 1px solid #768a80; background: transparent; color: inherit; cursor: pointer; }
+.preference-panel button[aria-pressed="true"] { background: #28584a; color: white; }
+.preference-panel button:disabled { opacity: .65; cursor: default; }
+@media (max-width: 700px) { .preference-options { grid-template-columns: 1fr; } }
+.message-actions button[aria-label="Jawapan betul"],
+.message-actions button[aria-label="Jawapan tidak tepat"] {
+  width: auto; height: auto; min-height: 32px; padding: 5px 8px;
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+}

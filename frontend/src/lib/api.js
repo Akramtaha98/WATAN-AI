@@ -94,3 +94,14 @@ export async function sendFeedback(payload, fetcher = fetch) {
   });
   return parseResponse(response);
 }
+
+export async function requestPreference(question, history = [], fetcher = fetch) {
+  const response = await fetcher('/api/preferences', {method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({question, history, use_cache:false, reasoning_mode:'deep'})});
+  return parseResponse(response);
+}
+export async function votePreference(pair_id, choice, fetcher = fetch) {
+  const response = await fetcher('/api/preference-vote', {method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({pair_id, choice})});
+  return parseResponse(response);
+}

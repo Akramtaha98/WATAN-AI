@@ -9,6 +9,9 @@
     },
     "api/translate.js": {
       "maxDuration": 60
+    },
+    "api/preferences.js": {
+      "maxDuration": 60
     }
   },
   "headers": [

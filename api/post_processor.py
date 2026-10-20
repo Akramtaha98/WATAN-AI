@@ -158,7 +158,13 @@ def reviewed_rule_answer(question: str, contexts: Sequence[Mapping[str, object]]
         return None
     if task_contract(question).examples:
         return reviewed_comparison_examples(question, contexts)
-    if not re.search(r'\b(?:ialah|adalah)\b', question, re.I):
+    punctuation_definition = re.fullmatch(
+        r"(?:apakah|apa|terangkan|jelaskan|nyatakan)?\s*(?:fungsi|kegunaan|penggunaan)\s+tanda soal[?.!]*",
+        question.strip(), re.I)
+    spelling_definition = re.fullmatch(
+        r"(?:apakah|apa)\s+ejaan\s+yang\s+betul\s+bagi\s+['\"‘’]?kerjasama['\"‘’]?[?.!]*",
+        question.strip(), re.I)
+    if not (punctuation_definition or spelling_definition) and not re.search(r'\b(?:ialah|adalah)\b', question, re.I):
         return None
     rows = [c for c in contexts if c.get('kind') == 'rule'
             and str(c.get('id', '')).startswith('reviewed-')]

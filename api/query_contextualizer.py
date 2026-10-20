@@ -51,6 +51,10 @@ _ALLOWED_REWRITE = _STOP | frozenset('semula lengkap secara kata pemeri bandingk
 def requires_context(query: str) -> bool:
     if not isinstance(query, str):
         raise TypeError("current_query must be text")
+    # A full multiple-choice exercise supplies its own context; demonstratives
+    # inside the quoted sentence ("peserta itu") do not refer to chat history.
+    if re.search(r"\bA\s*[.)].+\bB\s*[.)].+\bC\s*[.)]", query, re.I | re.S):
+        return False
     # Standalone definitions and explicitly named terms must not become false follow-ups.
     if re.search(r"^(?:apa|apakah|siapa|siapakah)\s+(?:itu|ialah|maksud)\s+(?!(?:yang|tadi|itu|tersebut)\b)\S", query, re.I):
         return False
@@ -89,11 +93,31 @@ def _count(query: str) -> int | None:
     return int(token) if token.isdigit() else {"satu":1,"one":1,"dua":2,"two":2,"tiga":3,"three":3}[token]
 
 
+def _preceding_grammar_terms(history: list[dict[str, str]], topic: str) -> list[str]:
+    """Resolve an explicitly introduced grammar pair, never arbitrary entities.
+
+    Assistant prose is untrusted. Only the known terms for the user-named grammar
+    class may become retrieval anchors, and both must actually occur in the last
+    answer. A later user topic change therefore cannot resurrect an older pair.
+    """
+    if not history or history[-1]["role"] != "assistant":
+        return []
+    if not re.search(r"\b(?:kata\s+pemeri|copula(?:s)?)\b", topic, re.I):
+        return []
+    answer = history[-1]["content"]
+    pair = ("ialah", "adalah")
+    # Require the grammar class in the answer as well as the user topic. A
+    # stray 'ialah'/'adalah' used as ordinary prose is not enough.
+    if not re.search(r"\b(?:kata\s+pemeri|copula(?:s)?)\b", answer, re.I):
+        return []
+    return list(pair) if all(re.search(r"\b" + term + r"\b", answer, re.I) for term in pair) else []
+
+
 async def reformulate_query(chat_history: list[dict[str, object]], current_query: str,
                             llm_client: ContextualizerClient) -> str:
     """Return a standalone query or raise ContextualizationError.
 
-    Deterministic quoted-term example requests need no model call. Other rewrites
+    Deterministic quoted-term and bounded grammar-pair requests need no model call. Other rewrites
     are bounded, JSON-validated and restricted to existing user vocabulary. This
     conservative interface can request clarification for a valid paraphrase.
     """
@@ -116,6 +140,8 @@ async def reformulate_query(chat_history: list[dict[str, object]], current_query
         comparison = re.search(r"\b([^\W_]+)\s+(?:dengan|dan|versus|vs)\s+([^\W_]+)\b", latest, re.I)
         if comparison:
             terms = list(dict.fromkeys(comparison.groups()))
+    if not terms:
+        terms = _preceding_grammar_terms(history, latest)
     count = _count(query)
     if terms and len(terms) <= 4 and count is not None and count <= 5 and task_contract(query).examples:
         if re.search(r"\b(?:tidak|jangan|not|without)\b", query, re.I):

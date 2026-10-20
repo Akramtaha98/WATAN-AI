@@ -7,6 +7,18 @@ import re
 from urllib.parse import urlparse
 
 RULES = [
+    (r"\b(?:ayat perintah|ayat penyata)\b", "Ayat perintah dan ayat penyata",
+     "Ayat perintah bertujuan menimbulkan tindakan seperti suruhan, larangan, silaan atau permintaan. Ayat penyata menyatakan atau memberikan keterangan tentang sesuatu hal. Bentuk ayat dan tujuan ujaran perlu dinilai bersama; menyebut sesuatu keperluan tidak semestinya arahan langsung. Contoh arahan yang jelas ialah Sila duduk.",
+     "https://prpm.dbp.gov.my/Cari1?d=175768&keyword=ayat+perintah"),
+    (r"\b(?:pada|di) (?:dinding|papan putih|kertas)|\bpada bilah|\bdi bilah", "Kata sendi pada untuk permukaan",
+     "Kata sendi pada boleh menunjukkan tempat bagi perbuatan sesuatu kata kerja. Contoh penggunaan yang gramatis ialah menulis pada kertas dan menulis pada papan putih. Bentuk menggantung gambar pada dinding juga digunakan untuk objek yang melekat pada permukaan. Bezakan permukaan tempat tindakan dilakukan daripada lokasi umum yang menggunakan di.",
+     "https://prpm.dbp.gov.my/Cari1?d=175768&keyword=kertas+putih"),
+    (r"\b(?:takaful|mentakafulkan|menakafulkan|menginsuranskan)\b", "Makna takaful dan insurans",
+     "Takaful ialah insurans yang berdasarkan asas dan hukum agama Islam. Menginsuranskan bermaksud mengambil insurans untuk sesuatu. Oleh itu, rujukan kepada perlindungan takaful perlu mengekalkan konteks takaful. Definisi ini tidak dengan sendirinya mengesahkan atau menolak setiap bentuk kata kerja terbitan; jangan mendakwa perkataan tidak wujud hanya kerana bentuk itu tidak disenaraikan dalam petikan.",
+     "https://prpm.dbp.gov.my/Cari1?d=371752&keyword=takaful"),
+    (r"\b(tercacak|terpacak)\b", "Makna tercacak dan terpacak",
+     "Tercacak boleh bermaksud tertanam atau terbenam ke dalam sesuatu, termasuk tanah. Makna tercacak juga merangkumi berdiri atau terpancang tegak. Dalam khidmat nasihat tentang perbezaan tercacak dan terpacak, penggunaan kedua-duanya dinyatakan sama. Pilihan peperiksaan yang mengandungi kedua-duanya perlu dinilai mengikut konteks; jangan mendakwa satu-satunya skema rasmi tanpa bukti.",
+     "https://prpm.dbp.gov.my/Cari1?d=175768&keyword=tercacak"),
     (r"\b(di sekolah|ditulis|di tulis|di rumah|di bawah|imbuhan di|awalan di|kata sendi.*di)\b",
      "Awalan di- dan kata sendi di",
      "Awalan pasif di- dirangkaikan dengan kata kerja: ditulis, dimakan, dibuat. Kata sendi di yang menunjukkan tempat ditulis terpisah: di sekolah, di rumah, di bawah. 'Di tulis' salah; 'ditulis' betul.",

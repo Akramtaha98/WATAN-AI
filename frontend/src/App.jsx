@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AnswerMarkdown } from "./lib/answer-markdown.js";
+import { AnswerMarkdown, isDbpUrl, withoutDbpLinks } from "./lib/answer-markdown.js";
 import { validateImageDimensions } from "./lib/image-input.js";
 import {
   ArrowUp,
@@ -32,7 +32,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { askQuestion, getHealth, sendFeedback, translateAnswer } from "./lib/api";
+import { askQuestion, getHealth, sendFeedback, translateAnswer, requestPreference, votePreference } from "./lib/api";
 import { loadFeedbackMemory, relevantFeedback, rememberFeedback } from "./lib/feedback-memory";
 import { HISTORY_EVENT_PREFIX, HISTORY_STORAGE_KEY, mergeChatHistory, loadChatHistory, removeConversation, saveChatHistory, updateConversation } from "./lib/history";
 import { applyTheme, resolveTheme, saveTheme } from "./lib/theme";
@@ -157,12 +157,12 @@ function Sidebar({ open, collapsed, onClose, onToggleCollapse, onNewChat, sessio
 function Welcome({ onSelect }) {
   const groups = [
     { label: "Jawapan langsung", caption: "Soalan asas · tanpa carian", icon: Zap, items: [
-      ["Ejaan", "Yang manakah ejaan yang betul, 'kerjasama' atau 'kerja sama'?"],
+      ["Ejaan", "Apakah ejaan yang betul bagi kerjasama?"],
       ["Tanda baca", "Apakah fungsi tanda soal?"],
     ] },
     { label: "Carian & rujukan", caption: "Soalan mendalam · bukti berkaitan", icon: SearchCheck, items: [
       ["Bandingkan aturan", "Apakah perbezaan antara 'ialah' dengan 'adalah'? Berikan rujukan."],
-      ["Semak ayat", "Semak dan jelaskan ayat: Para pelajar-pelajar di minta untuk mengulangkaji nota."],
+      ["Contoh ayat", "Berikan dua contoh ayat menggunakan ialah dan dua contoh ayat menggunakan adalah."],
     ] },
   ];
   return (
@@ -203,11 +203,11 @@ function SourceList({ sources }) {
             <div className="source-item" key={source.index}>
               <span>{source.index}</span>
               <div>
-                {safeSourceUrl(source.url)
+                {safeSourceUrl(source.url) && !isDbpUrl(source.url)
                   ? <a href={safeSourceUrl(source.url)} target="_blank" rel="noopener noreferrer">{source.title || source.url}</a>
-                  : <strong>{source.title || "Rujukan tanpa pautan"}</strong>}
-                {source.referenceType === "archive_lookup" && <small>Petikan arkib DBP · pautan carian PRPM, bukan halaman asal</small>}
-                <p>{source.excerpt || source.preview}</p>
+                  : <strong>{source.title || (isDbpUrl(source.url) ? "Rujukan DBP" : "Rujukan tanpa pautan")}</strong>}
+                {source.referenceType === "archive_lookup" && <small>Petikan arkib DBP</small>}
+                <p>{withoutDbpLinks(source.excerpt || source.preview)}</p>
               </div>
             </div>
           ))}
@@ -218,6 +218,10 @@ function SourceList({ sources }) {
 }
 
 function Feedback({ message }) {
+  const [pair, setPair] = useState(null);
+  const [comparing, setComparing] = useState(false);
+  const [choice, setChoice] = useState(null);
+  const [pairNote, setPairNote] = useState("");
   const [rating, setRating] = useState(() =>
     loadFeedbackMemory().find((item) => item.id === message.id)?.rating || null);
   const [copied, setCopied] = useState(false);
@@ -261,16 +265,32 @@ function Feedback({ message }) {
 
   function rate(value) {
     if (rating || saving) return;
-    if (value === "unhelpful") {
-      setShowCorrection(true);
-      setFeedbackNote("");
-      return;
-    }
     saveRating(value);
   }
 
+  async function compareAnswers() {
+    if (comparing) return;
+    setComparing(true); setPairNote("");
+    try {
+      const result = await requestPreference(message.question, message.requestHistory || []);
+      if (result.available) setPair(result);
+      else setPairNote(result.detail || "Tiada perbandingan tersedia.");
+    } catch { setPairNote("Perbandingan belum tersedia. Sila cuba lagi."); }
+    finally { setComparing(false); }
+  }
+  async function chooseAnswer(value) {
+    if (choice || comparing) return;
+    setComparing(true);
+    try {
+      await votePreference(pair.pair_id, value);
+      setChoice(value);
+      setPairNote("Pilihan disimpan untuk semakan manusia; model belum dilatih semula.");
+    } catch { setPairNote("Pilihan tidak dapat disimpan. Sila cuba lagi."); }
+    finally { setComparing(false); }
+  }
+
   async function copyAnswer() {
-    await navigator.clipboard.writeText(message.content);
+    await navigator.clipboard.writeText(withoutDbpLinks(message.content));
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1800);
   }
@@ -282,10 +302,28 @@ function Feedback({ message }) {
           {copied ? <Check size={15} /> : <Clipboard size={15} />}
         </button>
         <span className="action-divider" />
-        <span className="action-label">Berguna?</span>
-        <button className={rating === "helpful" ? "is-active" : ""} onClick={() => rate("helpful")} disabled={saving} aria-label="Jawapan berguna"><ThumbsUp size={15} /></button>
-        <button className={rating === "unhelpful" ? "is-active" : ""} onClick={() => rate("unhelpful")} disabled={saving} aria-label="Jawapan tidak berguna"><ThumbsDown size={15} /></button>
+        <span className="action-label">Tepat?</span>
+        <button className={rating === "helpful" ? "is-active" : ""} onClick={() => rate("helpful")} disabled={saving} aria-label="Jawapan betul" aria-pressed={rating === "helpful"}><Check size={15} /> Betul</button>
+        <button className={rating === "unhelpful" ? "is-active" : ""} onClick={() => rate("unhelpful")} disabled={saving} aria-label="Jawapan tidak tepat" aria-pressed={rating === "unhelpful"}><span aria-hidden="true">✕</span> Tidak tepat</button>
       </div>
+      {!message.meta?.insufficientContext && message.meta?.answerMode === "research" && (
+        <button className="compare-trigger" onClick={compareAnswers} disabled={comparing || Boolean(pair)}>
+          {comparing && !pair ? "Menyediakan perbandingan…" : "Bandingkan dua jawapan"}
+        </button>
+      )}
+      {pair && <section className="preference-panel" aria-label="Pilih jawapan yang lebih baik">
+        <h3>Jawapan manakah lebih tepat dan membantu?</h3>
+        <p>{pair.comparison_type === "presentation" ? "Dua gaya penyampaian dengan fakta yang sama. Pilih gaya yang lebih jelas; ini menilai penyampaian, bukan membuktikan ketepatan." : "Kedua-dua jawapan melalui semakan bukti automatik, yang masih boleh tersilap."} Pilih “Kedua-duanya tidak tepat” jika perlu.</p>
+        <div className="preference-options">{pair.options.map(option => <article key={option.id}>
+          <h4>Jawapan {option.id}</h4>
+          <AnswerMarkdown>{withoutDbpLinks(option.answer)}</AnswerMarkdown>
+          <button disabled={comparing || Boolean(choice)} aria-pressed={choice === option.id} onClick={() => chooseAnswer(option.id)}>
+            {choice === option.id ? "✓ Dipilih" : `Pilih ${option.id}`}
+          </button>
+        </article>)}</div>
+        <button disabled={comparing || Boolean(choice)} onClick={() => chooseAnswer("neither")}>Kedua-duanya tidak tepat</button>
+      </section>}
+      {pairNote && <p role="status">{pairNote}</p>}
       {showCorrection && (
         <div className="feedback-correction">
           <strong>Apa jawapan yang lebih tepat?</strong>
@@ -329,7 +367,7 @@ function Message({ message }) {
     setTranslating(true);
     setTranslationError("");
     try {
-      setTranslation(await translateAnswer(message.content));
+      setTranslation(await translateAnswer(withoutDbpLinks(message.content)));
       setTranslationOpen(true);
     } catch (requestError) {
       setTranslationError(requestError.message);
@@ -348,7 +386,7 @@ function Message({ message }) {
         {assistant && message.meta && (
           <>
             <div className="answer-meta">
-              <span><BookMarked size={14} /> {message.meta.answerMode === "image" ? "Analisis imej" : message.meta.answerMode === "direct" ? "Tanpa carian" : !message.meta.searchPerformed ? "Makluman" : message.meta.insufficientContext ? "Bukti tidak mencukupi" : "Carian bersumber"}</span>
+              <span><BookMarked size={14} /> {message.meta.retrievalMethod === "language_assistance" ? "Analisis bahasa · pengetahuan model" : message.meta.answerMode === "image" ? "Analisis imej" : message.meta.answerMode === "direct" ? "Tanpa carian" : !message.meta.searchPerformed ? "Makluman" : message.meta.insufficientContext ? "Bukti tidak mencukupi" : "Carian bersumber"}</span>
               <span className={message.meta.fallbackUsed ? "fallback-badge" : message.meta.thinkingMode === "thinking" ? "reasoning-badge" : "direct-badge"}>
                 {message.meta.fallbackUsed ? <Database size={13} /> : message.meta.thinkingMode === "thinking" ? <Sparkles size={13} /> : <Zap size={13} />}
                 {message.meta.answerMode === "image" ? "Berdasarkan lampiran" : message.meta.answerMode === "direct" ? "Jawapan langsung" : message.meta.thinkingMode === "thinking" ? "Semakan mendalam" : "Semakan rujukan"}
@@ -608,6 +646,7 @@ export default function App() {
         const updated = updateConversation(current, sessionId, [...targetMessages, {
           id: crypto.randomUUID(),
           role: "assistant",
+          requestHistory: history,
           question: prompt,
           content: response.answer,
           meta: response,
