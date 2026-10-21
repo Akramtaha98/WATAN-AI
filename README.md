@@ -29,14 +29,14 @@ The repository includes a React interface, Vercel JavaScript functions, an H200-
 
 | Area | What it does | Entry point |
 |---|---|---|
-| Chat interface | Malay conversations, browser history, source previews, feedback, themes, and an English translation action | [frontend/](frontend/) |
-| Website functions | Same-origin chat, health, translation, and feedback endpoints; authenticated H200 transport, with an explicitly selected research demo | [api/](api/) |
+| Chat interface | Malay-only conversations, browser history, separate source previews, feedback and themes; no inline URL citations | [frontend/](frontend/) |
+| Website functions | Same-origin chat, health and feedback endpoints; translation is disabled (403); authenticated H200 transport | [api/](api/) |
 | DBP-first engine | Intent routing, dense/rule/KG retrieval, caching, model generation, and web fallback | [api/main.py](api/main.py) |
 | Knowledge pipeline | Crawl, clean, chunk, deduplicate, and prepare reference material | [warisan_pipeline/](warisan_pipeline/) |
 | Dataset tools | Scraping and synthetic training-data preparation | [scripts/datasets/](scripts/datasets/) |
 | Model research | Qwen3 adaptation, adapter merging, and evaluation utilities | [scripts/](scripts/README.md), [models/](models/README.md) |
 
-English translation, generated explanations, and user feedback require validation. Feedback is stored for human review and does not automatically retrain the model. Jawi conversion is explicitly unsupported until validated.
+The active product policy is Malay-only: foreign-language questions are rejected in Malay and translation is disabled. Generated explanations and user feedback still require validation. Feedback is stored for human review and does not automatically retrain the model. Jawi conversion is explicitly unsupported until validated.
 
 ## Architecture
 
@@ -162,3 +162,5 @@ percentage. Only source documents enter ChromaDB, never generated test answers.
 - [H200 memory reduction and vLLM versus GGUF](docs/memory-and-serving.md)
 
 - [CPU retrieval migration and supplied-passage verification](docs/cpu-reading-2026-10-21.md)
+
+- [Dasar Bahasa Melayu sahaja dan pembetulan ayat](docs/malay-policy-2026-10-21.md)

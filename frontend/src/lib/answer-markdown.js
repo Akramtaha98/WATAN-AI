@@ -16,7 +16,9 @@ export function isDbpUrl(value) {
 
 // Preserve source citations; executable URLs and image loading remain blocked.
 export function citationText(text) {
-  return String(text || "").trim();
+  return String(text || "").replace(/\[([^\]]+)\]\([^\n)]*\)/gi, "$1")
+    .replace(/https?:\/\/[^\s<>]+|www\.[^\s<>]+/gi, "")
+    .replace(/^\s*(?:Rujukan|Sumber)\s*:\s*[;, .]*$/gmi, "").trim();
 }
 
 function AnswerLink({ href, children }) {

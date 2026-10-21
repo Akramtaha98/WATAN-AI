@@ -13,6 +13,7 @@ const CONV_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 export function mapBackend(d, question, body) {
   const languageAnswer = d.retrieval_source === "language_assistance";
   const imageAnswer = d.intent === "IMAGE_UNDERSTANDING" || d.retrieval_source === "user_image";
+  const policyAnswer = d.intent === "LANGUAGE_RESTRICTION";
   const passageAnswer = d.retrieval_source === "user_passage";
   const raw = Array.isArray(d.sources) && d.sources.length ? d.sources : (d.contexts || []);
   const sources = raw.map((x, i) => {
@@ -32,7 +33,7 @@ export function mapBackend(d, question, body) {
   });
   return {
     api_version: "1",
-    answer_mode: imageAnswer ? "image" : passageAnswer ? "reading" : languageAnswer ? "direct" : "research", search_performed: !imageAnswer && !passageAnswer && !languageAnswer && (sources.length > 0 || !["", "none"].includes(d.retrieval_method || d.retrieval_source || "")),
+    answer_mode: imageAnswer ? "image" : passageAnswer ? "reading" : policyAnswer ? "direct" : languageAnswer ? "direct" : "research", search_performed: !imageAnswer && !passageAnswer && !policyAnswer && !languageAnswer && (sources.length > 0 || !["", "none"].includes(d.retrieval_method || d.retrieval_source || "")),
     answer: d.answer,
     question,
     conversation_id: d.conversation_id || (CONV_ID_RE.test(String(body?.conversation_id || "")) ? body.conversation_id : null),

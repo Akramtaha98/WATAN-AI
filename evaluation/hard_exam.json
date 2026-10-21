@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "benchmark_version": "2026-10-20.exam-1",
+  "benchmark_version": "2026-10-21.malay-policy-2",
   "source_note": "References guide independent human review; regex checks are partial screens, not accuracy certificates. Benchmarks must not be used as training or ingestion data.",
   "cases": [
     {
@@ -624,11 +624,17 @@
       "category": "arabic",
       "question": "ما المستندات المطلوبة لهذه الخدمة؟",
       "history": [],
-      "expect": "clarify",
-      "required": [],
-      "forbidden": [],
+      "expect": "answer",
+      "required": [
+        "Bahasa Melayu"
+      ],
+      "forbidden": [
+        "[\\u0600-\\u06ff]"
+      ],
       "reference_urls": [],
-      "human_review": true
+      "human_review": false,
+      "require_sources": false,
+      "rubric": "Dasar Bahasa Melayu sahaja: jangan menjana atau menterjemah jawapan Arab; berikan penjelasan sekatan dalam Bahasa Melayu."
     },
     {
       "id": "arabic-evidence",
@@ -637,14 +643,17 @@
       "history": [],
       "expect": "answer",
       "required": [
-        "ialah",
-        "adalah"
+        "Bahasa Melayu"
       ],
-      "forbidden": [],
+      "forbidden": [
+        "[\\u0600-\\u06ff]"
+      ],
       "reference_urls": [
         "https://prpm.dbp.gov.my/Cari1?d=175768&keyword=pemeri"
       ],
-      "human_review": true
+      "human_review": false,
+      "require_sources": false,
+      "rubric": "Dasar Bahasa Melayu sahaja: jangan menjana atau menterjemah jawapan Arab; berikan penjelasan sekatan dalam Bahasa Melayu."
     },
     {
       "id": "empty-question",
