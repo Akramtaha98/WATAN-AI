@@ -164,3 +164,4 @@ percentage. Only source documents enter ChromaDB, never generated test answers.
 - [CPU retrieval migration and supplied-passage verification](docs/cpu-reading-2026-10-21.md)
 
 - [Dasar Bahasa Melayu sahaja dan pembetulan ayat](docs/malay-policy-2026-10-21.md)
+- [Kelengkapan jawapan dan kategori dokumen](docs/completeness-and-scope-2026-10-21.md)

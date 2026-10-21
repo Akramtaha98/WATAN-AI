@@ -101,7 +101,7 @@ def test_auth_limits_health_and_feedback_storage(tmp_path):
     app = create_app(settings, embedder=Embed(), llm=Model(), dbp_dense=Retriever(), general=types.SimpleNamespace(ok=False))
     with TestClient(app) as client:
         assert client.get('/api/health').json()['status'] == 'ready'
-        assert client.get('/api/health').json()['prompt_version'] == '2026-10-21.malay-v10'
+        assert client.get('/api/health').json()['prompt_version'] == '2026-10-21.malay-v14'
         assert client.post('/api/chat', json={'question':'Test'}).status_code == 401
         headers={'X-Gateway-Token':'test-only','X-Client-IP':'tester'}
         assert client.post('/api/chat', headers={**headers, 'Content-Length':'40000'}, content='x').status_code == 413

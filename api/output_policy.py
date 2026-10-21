@@ -6,7 +6,8 @@ import unicodedata
 MALAY_ONLY = 'WATAN AI hanya beroperasi dalam Bahasa Melayu. Sila kemukakan pertanyaan dan petikan dalam Bahasa Melayu.'
 TRANSLATION_DISABLED = 'WATAN AI hanya beroperasi dalam Bahasa Melayu dan tidak menyediakan perkhidmatan terjemahan.'
 OUTPUT_UNAVAILABLE = 'Jawapan belum dapat disahkan dalam Bahasa Melayu. Sila kemukakan semula soalan dengan lebih khusus.'
-_MALAY = re.compile(r'\b(?:apa(?:kah)?|siapa(?:kah)?|mengapa|bagaimana(?:kah)?|bila(?:kah)?|mana(?:kah)?|berikan|bandingkan|bezakan|tentukan|senaraikan|terangkan|betulkah|adakah|pilih|maksud|fungsi|nyatakan|jelaskan|huraikan|ringkaskan|betulkan|semak|sunting|sila|tolong|soalan|petikan|teks|ayat|perkataan|ejaan|kata|frasa|contoh|pelajar|murid|makan|membawa|dibawa|diperlukan|perlu|syarat|perkhidmatan|permohonan|maklumat|sumber|diminta|diambil|kepada|terima kasih|salam|assalamualaikum|ialah|adalah|yang|untuk|tidak|bukan|daripada|berdasarkan|pendaftaran|pinjaman|selama|seminggu|perpustakaan)\b',re.I)
+_MALAY = re.compile(r'\b(?:apa(?:kah)?|siapa(?:kah)?|mengapa|bagaimana(?:kah)?|bila(?:kah)?|mana(?:kah)?|berikan|bandingkan|bezakan|tentukan|senaraikan|terangkan|betulkah|adakah|pilih|maksud|fungsi|nyatakan|jelaskan|huraikan|ringkaskan|betulkan|semak|sunting|sila|tolong|soalan|petikan|teks|ayat|perkataan|ejaan|kata|frasa|contoh|pelajar|murid|makan|membawa|dibawa|diperlukan|perlu|syarat|perkhidmatan|permohonan|maklumat|sumber|diminta|diambil|kepada|terima kasih|salam|assalamualaikum|ialah|adalah|yang|untuk|tidak|bukan|daripada|berdasarkan|pendaftaran|pinjaman|selama|seminggu|perpustakaan|menyimpan|disimpan|dipamerkan|dicatatkan|diterbitkan|dinyatakan|dilaporkan|dijadualkan|berlangsung|dibuka|ditutup|dihantar|diterima|mengandungi|terdapat)\b',re.I)
+_MALAY_COUNT = re.compile(r'\d+(?:[.,]\d+)*(?:\s+(?:buah|naskhah))?\s+(?:manuskrip|buku|judul|halaman|orang|hari|tahun|naskhah)[.!]?',re.I)
 _FOREIGN_START = re.compile(r'^(?:what|why|how|when|where|who|which|please|can you|could you|explain|translate|hello|hi|thanks|thank you|bonjour|comment|pourquoi|hola|como|qué|que es|was ist|bitte)\b',re.I)
 
 
@@ -29,6 +30,7 @@ def is_malay(text: str) -> bool:
     if _FOREIGN_START.search(unquoted or plain):return False
     words=re.findall(r'[^\W\d_]+',plain,flags=re.U)
     if not words:return True
+    if _MALAY_COUNT.fullmatch(plain):return True
     if _MALAY.search(unquoted or plain):
         # Detect foreign passages that merely mention a Malay term.
         if len(words)<=5:return True
@@ -48,4 +50,6 @@ def request_rejection(question: str, context: str | None = None) -> str | None:
 
 def present_answer(text: str) -> str:
     clean=clean_body(text)
+    if _MALAY_COUNT.fullmatch(clean):
+        clean = 'Jumlah yang dinyatakan ialah ' + clean.rstrip('.!') + '.'
     return clean if clean and is_malay(clean) else OUTPUT_UNAVAILABLE

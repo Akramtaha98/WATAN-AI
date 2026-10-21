@@ -31,10 +31,10 @@ def passage_task(question: str, context: str | None = None) -> PassageTask | Non
     if context and context.strip():
         return PassageTask(question.strip(), context.strip())
     # Explicit labels avoid treating an ordinary factual question as supplied evidence.
-    match=re.fullmatch(r'\s*(?:Petikan|Teks|Passage|Context|النص|الفقرة)\s*:\s*(.+?)\s+(?:Soalan|Question|السؤال)\s*:\s*(.+?)\s*',question,re.I|re.S)
+    match=re.fullmatch(r'\s*(?:Petikan|Teks|Artikel|Berita|Dokumen|Wikipedia|Passage|Context|النص|الفقرة)\s*:\s*(.+?)\s+(?:Soalan|Question|السؤال)\s*:\s*(.+?)\s*',question,re.I|re.S)
     if match and len(match.group(1).strip()) >= 1:
         return PassageTask(match.group(2).strip(),match.group(1).strip())
-    match=re.fullmatch(r'\s*(?:Soalan|Question|السؤال)\s*:\s*(.+?)\s+(?:Petikan|Teks|Passage|Context|النص|الفقرة)\s*:\s*(.{1,})',question,re.I|re.S)
+    match=re.fullmatch(r'\s*(?:Soalan|Question|السؤال)\s*:\s*(.+?)\s+(?:Petikan|Teks|Artikel|Berita|Dokumen|Wikipedia|Passage|Context|النص|الفقرة)\s*:\s*(.{1,})',question,re.I|re.S)
     if match:
         return PassageTask(match.group(1).strip(),match.group(2).strip())
     match=re.fullmatch(r'\s*((?:Ringkaskan|Analisis|Jelaskan|Terangkan|Summarize|Summarise|Analyze|Explain|لخص|لخّص|حلل|حلّل|اشرح)\b[^:\n]{0,180}(?:petikan|teks|artikel|berita|passage|text|article|النص|الفقرة)[^:\n]{0,60})\s*:\s*(.{1,})',question,re.I|re.S)

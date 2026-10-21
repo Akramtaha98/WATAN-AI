@@ -113,7 +113,7 @@ from api.post_processor import (validate_and_clean_response, validate_task_align
                                 authoritative_context, ResponseValidationError, reviewed_comparison_examples,
                                 reviewed_rule_answer, complete_official_answer, requests_specific_attribute)
 from api.vision import VisionClient, VisionError, ImageInputError, MAX_DATA_URL
-from api.intent_reranker import rerank_contexts, passport_documents_query, fetch_passport_sections
+from api.intent_reranker import rerank_contexts, passport_documents_query, fetch_passport_sections, select_passport_sections
 VERIFY_SYSTEM += COMPLETENESS_VERIFIER_SUFFIX
 REPAIR_SYSTEM += RAG_SYSTEM_PROMPT
 VERIFY_SYSTEM += ENTITY_GUARD + '\nFor unspecified or mismatched entities return {"supported":false,"source_ids":[]}.\n'
@@ -127,8 +127,8 @@ NOT_FOUND = "Berdasarkan rujukan DBP yang sedia ada, tiada maklumat khusus menge
 # ════════════════════════════════════════════════════════════════════════════
 # 1. Settings
 # ════════════════════════════════════════════════════════════════════════════
-RELEASE_BUILD = "2026-10-21.malay-policy-5"
-PROMPT_VERSION = "2026-10-21.malay-v10"     # bump whenever a prompt, router rule or post-processing step changes answers
+RELEASE_BUILD = "2026-10-21.malay-completeness-4"
+PROMPT_VERSION = "2026-10-21.malay-v14"     # bump whenever a prompt, router rule or post-processing step changes answers
 
 
 @dataclass(frozen=True)
@@ -1977,6 +1977,14 @@ class RagService:
             if passport_documents_query(q):
                 async with httpx.AsyncClient() as official_client:
                     sections = await fetch_passport_sections(official_client)
+                selection = select_passport_sections(q, sections)
+                if selection.clarification:
+                    return Generated(selection.clarification, "category-clarification-v1", "official_category_clarification",
+                                     sections, cacheable=False, insufficient=True)
+                if sections and not selection.contexts:
+                    return Generated(INFORMATION_NOT_SPECIFIED, "none", "official_document_sections", [],
+                                     cacheable=False, insufficient=True)
+                sections = selection.contexts
                 quoted = complete_official_answer(sections)
                 if quoted:
                     return Generated(quoted, "official-extract-v1", "official_document_sections",
@@ -2007,6 +2015,10 @@ class RagService:
         Malformed/unavailable verification fails closed. No answer enters cache before this.
         """
         g = generated
+        if g.model_used == "category-clarification-v1" and passport_documents_query(q):
+            selection = select_passport_sections(q, g.contexts)
+            if selection.clarification and selection.clarification == g.answer:
+                return dataclasses.replace(g, contexts=[], cacheable=False, insufficient=True)
         if g.answer in (NOT_FOUND, INFORMATION_NOT_SPECIFIED):
             refusal = INFORMATION_NOT_SPECIFIED if requests_specific_attribute(q) else g.answer
             return dataclasses.replace(g, answer=refusal, contexts=[], cacheable=False, insufficient=True)
@@ -2014,6 +2026,8 @@ class RagService:
                       (intent is not Intent.DBP_GRAMMAR_FLOW or dbp_url(c["url"]) or c.get("reference_type") == "provided_document")]
         deterministic = None
         if g.model_used == "official-extract-v1" and g.retrieval_source == "official_document_sections" and passport_documents_query(q):
+            selection = select_passport_sections(q, candidates)
+            candidates = selection.contexts
             deterministic = complete_official_answer(candidates)
         elif g.model_used == "reviewed-rules-v2":
             candidates = [c for c in candidates if c.get("kind") == "rule" and str(c.get("id", "")).startswith("reviewed-")]
@@ -2240,7 +2254,7 @@ class RagService:
                 if g is None:
                     g = await self._generate(intent, q, q_emb, mode)
                     g = await self._validate_generated(q, g, intent, deep=req.reasoning_mode == "deep")
-                if g.insufficient:
+                if g.insufficient and g.retrieval_source != "official_category_clarification":
                     # Keep the exact controlled attribute refusal while discarding
                     # every factual candidate that failed the final barrier.
                     refusal = INFORMATION_NOT_SPECIFIED if g.answer == INFORMATION_NOT_SPECIFIED else NOT_FOUND
@@ -2260,7 +2274,7 @@ class RagService:
                 self.cache.add(intent.value, cache_key, q, q_emb, answer=g.answer, model_used=g.model_used,
                                retrieval_source=g.retrieval_source, contexts=g.contexts)
 
-        return ChatResponse(answer=g.answer, intent=intent.value, model_used=g.model_used,
+        return ChatResponse(answer=g.answer, intent="clarify" if g.retrieval_source == "official_category_clarification" else intent.value, model_used=g.model_used,
                             retrieval_source=g.retrieval_source, response_time_ms=ms(),
                             conversation_id=req.conversation_id, resolved_question=resolved_q, reasoning_mode=req.reasoning_mode,
                             source="generated", insufficient_context=g.insufficient,

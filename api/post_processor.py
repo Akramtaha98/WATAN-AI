@@ -25,10 +25,10 @@ _PREFIX = re.compile(r"^\s*(?:>\s*)*(?:(?:[-*+]|\d+[.)])\s+|#{1,6}\s+)?")
 
 
 def _normalize(text: str) -> str:
-    # Paired Markdown emphasis and terminal full stops are presentation only.
+    # Paired emphasis and terminal full stops/semicolons are presentation only.
     # Preserve word order, case, numbers, negation and every qualification.
     text = re.sub(r"\*\*([^*\n]+)\*\*", r"\1", text)
-    return " ".join(unicodedata.normalize("NFKC", text).split()).rstrip(".")
+    return " ".join(unicodedata.normalize("NFKC", text).split()).rstrip(".;")
 
 
 def evidence_units(text: str) -> list[str]:
@@ -103,6 +103,9 @@ def validate_task_alignment(question: str, answer: str) -> None:
     if contract.administrative and not task_content(answer, contract):
         raise ResponseValidationError("Requested administrative task is not answered")
     if contract.examples and re.search(r"\bialah\b", question, re.I) and re.search(r"\badalah\b", question, re.I):
+        if contract.explanation and not any(re.search(r"\b(?:hadir|digunakan|berfungsi)\b", unit,re.I)
+                for unit in evidence_units(answer)):
+            raise ResponseValidationError("Explanation requested but only examples supplied")
         count = _example_count(question)
         for term in ("ialah", "adalah"):
             examples = [unit for unit in evidence_units(answer) if re.search(r"\S+\s+" + term + r"\s+\S+", unit, re.I)
@@ -116,6 +119,7 @@ def reviewed_comparison_examples(question: str, contexts: Sequence[Mapping[str, 
     if not task_contract(question).examples or not all(re.search(r"\b" + term + r"\b", question, re.I) for term in ("ialah", "adalah")):
         return None
     examples: list[str] = []
+    explanations: list[str] = []
     for context in contexts:
         if context.get("kind") != "rule" or not str(context.get("id", "")).startswith("reviewed-"):
             continue
@@ -123,6 +127,9 @@ def reviewed_comparison_examples(question: str, contexts: Sequence[Mapping[str, 
         parts = re.split(r"\bContoh\s*:\s*", text, maxsplit=1, flags=re.I)
         if len(parts) != 2:
             continue
+        for unit in evidence_units(parts[0]):
+            if unit not in explanations:
+                explanations.append(unit)
         for unit in evidence_units(parts[1]):
             if re.search(r"\b(?:salah|tidak mengikuti|bukan)\b", unit, re.I) or unit.startswith(("'", '"', "‘", "“")):
                 continue
@@ -132,6 +139,8 @@ def reviewed_comparison_examples(question: str, contexts: Sequence[Mapping[str, 
     chosen = [unit for term in ("ialah", "adalah")
               for unit in [e for e in examples if re.search(r"\S+\s+" + term + r"\s+\S+", e, re.I)][:count]]
     answer = "\n".join(f"{index}. {unit}" for index, unit in enumerate(chosen, 1))
+    if task_contract(question).explanation:
+        answer = "\n\n".join([" ".join(explanations), answer])
     try:
         validate_task_alignment(question, answer)
         return validate_and_clean_response(answer, authoritative_context(contexts))
@@ -186,12 +195,24 @@ def complete_official_answer(contexts: Sequence[Mapping[str, object]]) -> str | 
             or not str(c.get('id', '')).startswith('official-passport-') for c in contexts):
         return None
     blocks = []
+    grouped: dict[tuple[str, tuple[str, ...]], list[str]] = {}
     for context in contexts:
         lines = str(context.get('snippet', '')).splitlines()
-        rendered = [('### ' + line) if index < 2 else ('- ' + line) if re.match(r'^[a-z][)]\s', line) else line
-                    for index, line in enumerate(lines)]
+        original = str(context.get('source_snippet', context.get('snippet',''))).splitlines()
+        if len(lines) < 3 or any(line not in original for line in lines):
+            return None
+        key = (lines[0], tuple(lines[2:]))
+        if lines[1] not in grouped.setdefault(key, []):
+            grouped[key].append(lines[1])
+    for (category, body), headings in grouped.items():
+        rendered = ['### '+category] + ['### '+heading for heading in headings]
+        rendered += ['- '+line if re.match(r'^[a-z][)]\s',line) else line for line in body]
         blocks.append('\n'.join(rendered))
     text = '\n\n'.join(blocks)
+    # Some complete official list items end in a semicolon. Keep all words and
+    # qualifications, replacing only that terminal separator with a full stop.
+    if text.endswith(';'):
+        text = text[:-1] + '.'
     try:
         return validate_and_clean_response(text, authoritative_context(contexts))
     except ResponseValidationError:
