@@ -137,11 +137,33 @@ button:focus-visible,textarea:focus-visible,input:focus-visible { outline:2px so
 .preference-panel button[aria-pressed="true"] { background: #28584a; color: white; }
 .preference-panel button:disabled { opacity: .65; cursor: default; }
 @media (max-width: 700px) { .preference-options { grid-template-columns: 1fr; } }
-.message-actions button[aria-label="Jawapan betul"],
-.message-actions button[aria-label="Jawapan tidak tepat"] {
-  width: auto; height: auto; min-height: 32px; padding: 5px 8px;
-  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+/* Compact, accessible answer feedback toolbar. */
+.feedback-area .message-actions { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:0; margin-top:6px; }
+.feedback-area .message-actions button { width:auto; height:40px; min-height:40px; display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:0 12px; border:1px solid var(--line); border-radius:11px; background:var(--paper); color:var(--ink-soft); font-weight:500; font-family:inherit; font-size:12px; line-height:1.2; cursor:pointer; transition:background .15s,border-color .15s,color .15s; }
+.feedback-area .message-actions button svg { flex-shrink:0; }
+.answer-rating { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.rating-label { color:var(--ink-soft); font-size:12px; margin-right:3px; }
+.feedback-area .message-actions button:hover:not(:disabled) { background:var(--mint); color:var(--forest); border-color:var(--forest); }
+.feedback-area .message-actions button:focus-visible { outline:2px solid var(--forest); outline-offset:3px; }
+.feedback-area .message-actions button:disabled { cursor:default; opacity:1; }
+.feedback-area .message-actions .rating-positive.is-active,
+.feedback-area .message-actions .answer-copy.is-copied { color:var(--forest); border-color:var(--forest); background:var(--mint); }
+.feedback-area .message-actions .rating-negative.is-active { color:var(--hibiscus); border-color:var(--hibiscus); background:var(--hibiscus-soft); }
+.feedback-area .message-actions .rating-button:disabled:not(.is-active) { opacity:.5; }
+.feedback-status { font-size:12px; color:var(--ink-soft); }
+.feedback-status > span { display:flex; align-items:center; gap:6px; margin-top:9px; }
+.feedback-status .is-saved { color:var(--forest); }
+.feedback-status .is-error { color:var(--hibiscus); }
+.feedback-spinner { animation:feedback-spin 1s linear infinite; }
+@keyframes feedback-spin { to { transform:rotate(360deg); } }
+@media(max-width:480px) {
+  .feedback-area .message-actions { gap:10px; }
+  .feedback-area .message-actions button { min-height:44px; height:44px; padding:0 10px; }
+  .answer-rating { gap:6px; }
+  .rating-label { width:100%; margin:0 0 2px; font-size:11px; }
+  .feedback-area .answer-copy { align-self:flex-end; }
 }
+@media(prefers-reduced-motion:reduce) { .feedback-spinner { animation:none; } }
 
 .text-translation { margin:12px 0; color:var(--ink); }
 .text-translation > button { display:inline-flex; align-items:center; gap:8px; padding:9px 12px; border:1px solid var(--line); border-radius:10px; background:var(--paper); color:var(--forest); cursor:pointer; font-size:12px; }

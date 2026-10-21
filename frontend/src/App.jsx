@@ -225,6 +225,7 @@ function Feedback({ message }) {
   const [rating, setRating] = useState(() =>
     loadFeedbackMemory().find((item) => item.id === message.id)?.rating || null);
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState(false);
   const [showCorrection, setShowCorrection] = useState(false);
   const [correction, setCorrection] = useState("");
   const [feedbackNote, setFeedbackNote] = useState("");
@@ -254,10 +255,10 @@ function Feedback({ message }) {
       setRating(value);
       setShowCorrection(false);
       setFeedbackNote(value === "helpful"
-        ? "Terima kasih! Maklum balas disimpan untuk semakan."
-        : "Pembetulan disimpan untuk semakan; model tidak dilatih secara automatik.");
+        ? "Feedback saved. Thank you!"
+        : "Feedback saved for review. Thank you!");
     } catch {
-      setFeedbackNote("Maklum balas tidak dapat disimpan. Sila cuba lagi.");
+      setFeedbackNote("Could not save feedback. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -290,21 +291,37 @@ function Feedback({ message }) {
   }
 
   async function copyAnswer() {
-    await navigator.clipboard.writeText(citationText(message.content));
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
+    setCopyError(false);
+    try {
+      await navigator.clipboard.writeText(citationText(message.content));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopyError(true);
+    }
   }
 
   return (
     <div className="feedback-area">
-      <div className="message-actions">
-        <button onClick={copyAnswer} aria-label="Salin jawapan" title="Salin jawapan">
-          {copied ? <Check size={15} /> : <Clipboard size={15} />}
+      <div className="message-actions" role="group" aria-label="Tindakan dan maklum balas jawapan">
+        <button className={`answer-copy ${copied ? "is-copied" : ""}`} onClick={copyAnswer} aria-label={copied ? "Answer copied" : "Salin jawapan"}>
+          {copied ? <Check size={16} aria-hidden="true" /> : <Clipboard size={16} aria-hidden="true" />}
+          <span>{copied ? "Copied" : "Salin"}</span>
         </button>
-        <span className="action-divider" />
-        <span className="action-label">Tepat?</span>
-        <button className={rating === "helpful" ? "is-active" : ""} onClick={() => rate("helpful")} disabled={saving} aria-label="Jawapan betul" aria-pressed={rating === "helpful"}><Check size={15} /> Betul</button>
-        <button className={rating === "unhelpful" ? "is-active" : ""} onClick={() => rate("unhelpful")} disabled={saving} aria-label="Jawapan tidak tepat" aria-pressed={rating === "unhelpful"}><span aria-hidden="true">✕</span> Tidak tepat</button>
+        <div className="answer-rating" role="group" aria-label="Adakah jawapan ini tepat?" aria-busy={saving}>
+          <span className="rating-label">Jawapan ini tepat?</span>
+          <button className={`rating-button rating-positive ${rating === "helpful" ? "is-active" : ""}`} onClick={() => rate("helpful")} disabled={saving || Boolean(rating)} aria-label="Jawapan betul" aria-pressed={rating === "helpful"}>
+            {rating === "helpful" ? <Check size={16} aria-hidden="true" /> : <ThumbsUp size={16} aria-hidden="true" />} Betul
+          </button>
+          <button className={`rating-button rating-negative ${rating === "unhelpful" ? "is-active" : ""}`} onClick={() => rate("unhelpful")} disabled={saving || Boolean(rating)} aria-label="Jawapan tidak tepat" aria-pressed={rating === "unhelpful"}>
+            {rating === "unhelpful" ? <Check size={16} aria-hidden="true" /> : <ThumbsDown size={16} aria-hidden="true" />} Tidak tepat
+          </button>
+        </div>
+      </div>
+      <div className="feedback-status" role="status" aria-live="polite">
+        {saving && <span><LoaderCircle size={14} className="feedback-spinner" aria-hidden="true" /> Saving feedback…</span>}
+        {!saving && feedbackNote && <span className={rating ? "is-saved" : "is-error"}>{rating && <Check size={14} aria-hidden="true" />}{feedbackNote}</span>}
+        {copyError && <span className="is-error">Could not copy. Please select and copy the answer.</span>}
       </div>
       {!message.meta?.insufficientContext && message.meta?.answerMode === "research" && (
         <button className="compare-trigger" onClick={compareAnswers} disabled={comparing || Boolean(pair)}>
@@ -343,7 +360,6 @@ function Feedback({ message }) {
           </div>
         </div>
       )}
-      {feedbackNote && <p className={`feedback-note ${rating ? "is-saved" : ""}`} role="status">{feedbackNote}</p>}
     </div>
   );
 }
