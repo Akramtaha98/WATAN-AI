@@ -61,7 +61,9 @@ def dbp_url(value):
     try:
         url = urlparse(value)
         host = (url.hostname or "").lower()
-        return url.scheme in ("http", "https") and (host == "dbp.gov.my" or host.endswith(".dbp.gov.my"))
+        return (url.scheme in ("http", "https") and not url.username and not url.password
+                and (host == "dbp.gov.my" or host.endswith(".dbp.gov.my")
+                     or host == "jendeladbp.my" or host.endswith(".jendeladbp.my")))
     except ValueError:
         return False
 

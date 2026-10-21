@@ -8,7 +8,7 @@ export default async function handler(request, response) {
     return response.status(ready ? 200 : 503).json({ status: ready ? 'ready' : 'degraded',
       database_ready: Boolean(data.retrieval?.dbp_dense), model_ready: Boolean(data.dbp_model_loaded),
       model: data.model, provider: 'H200 · vLLM', collection: data.collection, records: data.records,
-      mode: 'h200-rag', api_version: data.api_version, capabilities: data.capabilities });
+      mode: 'h200-rag', api_version: data.api_version, prompt_version: data.prompt_version, release_build: data.release_build, evaluation: data.evaluation, capabilities: data.capabilities });
   } catch {
     return response.status(503).json({ status: 'degraded', mode: 'h200-rag', model_ready: false, database_ready: false });
   }

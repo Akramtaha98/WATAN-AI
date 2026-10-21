@@ -2,7 +2,7 @@
 
 Discovery is bounded per cycle, never claims complete coverage, and uses the
 crawler's existing robots-aware fetcher. JSONL export is separate from Chroma
-persistence; the API remains the only writer to its database.
+persistence; API/CPU indexing ownership is controlled by a shared lease.
 """
 from __future__ import annotations
 import asyncio, hashlib, io, re, sqlite3, time
@@ -17,7 +17,7 @@ def allowed_dbp_url(value: str) -> bool:
     try:
         u=urlsplit(value);h=(u.hostname or '').lower()
         return (u.scheme=='https' and not u.username and not u.password
-                and u.port in (None,443) and (h=='dbp.gov.my' or h.endswith('.dbp.gov.my'))
+                and u.port in (None,443) and (h=='dbp.gov.my' or h.endswith('.dbp.gov.my') or h=='jendeladbp.my' or h.endswith('.jendeladbp.my'))
                 and not re.search(r'/wp-admin|/wp-login|/wp-json|/cart|/checkout',u.path,re.I))
     except ValueError:return False
 

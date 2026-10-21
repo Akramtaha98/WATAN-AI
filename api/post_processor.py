@@ -158,19 +158,19 @@ def reviewed_rule_answer(question: str, contexts: Sequence[Mapping[str, object]]
         return None
     if task_contract(question).examples:
         return reviewed_comparison_examples(question, contexts)
-    punctuation_definition = re.fullmatch(
-        r"(?:apakah|apa|terangkan|jelaskan|nyatakan)?\s*(?:fungsi|kegunaan|penggunaan)\s+tanda soal[?.!]*",
-        question.strip(), re.I)
-    spelling_definition = re.fullmatch(
-        r"(?:apakah|apa)\s+ejaan\s+yang\s+betul\s+bagi\s+['\"‘’]?kerjasama['\"‘’]?[?.!]*",
-        question.strip(), re.I)
-    if not (punctuation_definition or spelling_definition) and not re.search(r'\b(?:ialah|adalah)\b', question, re.I):
-        return None
     rows = [c for c in contexts if c.get('kind') == 'rule'
             and str(c.get('id', '')).startswith('reviewed-')]
     if not rows:
         return None
     text = authoritative_context(rows)
+    # A closed rule can answer spelling/preposition tasks as well as copulas.
+    # Do not reuse a generic rule for a new quoted entity or named article that
+    # the reviewed evidence does not cover. Space-only spelling differences are
+    # the task itself, so compare normalized forms for this coverage screen.
+    quoted = re.findall(r"['\"‘]([^'\"’\n]{1,160})['\"’]", question)
+    compact = lambda value: re.sub(r"[^\w]", "", value.casefold())
+    if any(compact(term) not in compact(text) for term in quoted):
+        return None
     # Preserve every exception/wrong-example warning; do not cherry-pick clauses.
     try:
         return validate_and_clean_response(text, text)

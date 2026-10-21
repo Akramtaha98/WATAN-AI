@@ -97,6 +97,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, model_validator
 
 from api.grounding import reviewed_rules, dbp_url, VERIFY_SYSTEM, REPAIR_SYSTEM
+from api.exam_status import exam_summary
+from api.source_policy import attributed_source_query, publisher_domains
 from api.language_assistance import eligible_language_assistance, reviewed_language_note, prepare_language_question, reviewed_surface_choices, LANGUAGE_ASSISTANCE_SYSTEM, LANGUAGE_REVIEW_SYSTEM
 from api.response_guards import (ENTITY_GUARD, InvalidResponse, clean_and_validate_response,
                                  resolve_service_reference, clarification_for)
@@ -122,7 +124,7 @@ NOT_FOUND = "Berdasarkan rujukan DBP yang sedia ada, tiada maklumat khusus menge
 # ════════════════════════════════════════════════════════════════════════════
 # 1. Settings
 # ════════════════════════════════════════════════════════════════════════════
-RELEASE_BUILD = "2026-10-20.preferences-retention-1"
+RELEASE_BUILD = "2026-10-20.exam-repair-3"
 PROMPT_VERSION = "2026-10-20.language-v8"     # bump whenever a prompt, router rule or post-processing step changes answers
 
 
@@ -376,6 +378,7 @@ _GENERAL_ENTITIES = [
     "ukm", "universiti", "perdana menteri", "menteri", "kementerian", "kerajaan", "ekonomi", "parlimen",
     "piala asean", "presiden", "dasar", "bajet", "pilihan raya", "yang di-pertuan agong", "sultan",
     "malaysia madani", "kabinet", "negeri", "gabenor", "pembangunan", "sukan", "bola sepak", "harga",
+    "perpustakaan", "fungsi dewan bahasa", "sejarah", "kemerdekaan", "pembentukan malaysia",
 ]
 _GENERAL_ENTITY_RE = _phrase_re(_GENERAL_ENTITIES)
 # Unmistakable grammar terms that keep a query in the DBP flow even when an entity word is present
@@ -385,8 +388,11 @@ _PURE_GRAMMAR_RE = _phrase_re(_PURE_GRAMMAR)
 
 
 def route_intent(query: str) -> Intent:
-    function_words = {"dari", "daripada", "pada", "kepada", "antara", "di", "dalam", "oleh", "untuk", "dengan", "sejak", "semenjak"}
-    if len(set(tokenize(query)) & function_words) >= 2 and re.search(r"\b(penggunaan|guna|beza|perbezaan|atau|betul)\b", query, re.I):
+    # Function words occurring in an ordinary sentence are not the entities
+    # being compared. Require an actual quoted/unquoted preposition comparison.
+    prep = r"(?:dari|daripada|pada|kepada|antara|di|dalam|oleh|untuk|dengan|sejak|semenjak)"
+    if re.search(r"\b(?:beza|perbezaan|bezakan|penggunaan)\s+(?:penggunaan\s+)?(?:antara\s+)?['\"‘’]?" + prep +
+                 r"['\"‘’]?\s+(?:dengan|dan|atau|berbanding)\s+['\"‘’]?" + prep + r"['\"‘’]?(?:\W|$)", query, re.I):
         return Intent.DBP_GRAMMAR_FLOW
     if re.search(r"\b(dieja|mengeja|ejaan|tatabahasa|peribahasa|imbuhan|awalan|akhiran|frasa|kata (?:pemeri|sendi|majmuk))\b", query, re.I):
         return Intent.DBP_GRAMMAR_FLOW
@@ -1867,8 +1873,10 @@ class RagService:
         if not topic:
             return results
         # a spelling comparison ("qiyam atau qiam") is only answered by a page that mentions BOTH forms
-        need = len(topic) if is_short_comparison(q) else max(1, math.ceil(len(topic) / 2))
-        return [r for r in results if len(topic & set(tokenize(r.title + " " + r.text))) >= need]
+        short = is_short_comparison(q)
+        need = len(topic) if short else max(1, min(4, math.ceil(len(topic) / 3)))
+        return [r for r in results if len(topic & set(tokenize(r.title + " " + r.text))) >= need
+                or (not short and len(topic & set(tokenize(r.title))) >= 2)]
 
     # -- controlled web fallback ----------------------------------------
     async def _web_fallback(self, q: str, *, dbp_flow: bool, max_score: float) -> Optional[Generated]:
@@ -1880,11 +1888,12 @@ class RagService:
             return None
         results: list[WebResult] = []
         administrative = task_contract(q).administrative
-        doms = ([d.strip() for d in s.web_dbp_domains.split(",") if d.strip()] if dbp_flow
-                else ["gov.my", "ukm.my"] if administrative else [])
+        named_source = publisher_domains(q)
+        doms = (list(dict.fromkeys([d.strip() for d in s.web_dbp_domains.split(",") if d.strip()] + ["jendeladbp.my"])) if dbp_flow
+                else ["gov.my", "ukm.my"] if administrative else named_source or ["gov.my", "ms.wikipedia.org"])
         if doms:
             results = await self.web.search(q, doms)
-        if not results and not dbp_flow and not administrative:
+        if not results and not dbp_flow and not administrative and not named_source:
             results = await self.web.search(q)
         if dbp_flow:
             results = [r for r in results if dbp_url(r.url)]
@@ -1937,6 +1946,10 @@ class RagService:
         dbp_system = DBP_PROMPTS.get(mode or s.dbp_prompt_mode, DBP_SYSTEM_COMPACT) + "\nJawab setiap bahagian. Untuk perbandingan ejaan, nyatakan bentuk rapat atau terpisah dan alasannya secara jelas. Jangan beri takrif berulang seperti ditulis bermaksud ditulis."
         unsupported = False                                   # answered without grounding -> never cached
         if intent is Intent.DBP_GRAMMAR_FLOW:
+            if attributed_source_query(q):
+                sourced = await self._web_fallback(q, dbp_flow=True, max_score=0.0)
+                if sourced:
+                    return sourced
             hits, src, max_dense, strong = await self._retrieve_dbp(q, q_emb)
             insufficient = not strong and max_dense < s.dbp_min_score             # DBP confidence gate
             if insufficient:
@@ -2190,10 +2203,20 @@ class RagService:
                 # Applied language exercises may use model knowledge, clearly distinguished
                 # from cited retrieval. Bibliographic/current/admin facts remain evidence-only.
                 language_evidence = ""
+                grounded_rule = None
                 if self.s.language_assistance_enabled and eligible_language_assistance(q):
                     language_hits, _, _, _ = await self._retrieve_dbp(q, q_emb)
-                    language_evidence = authoritative_context([h.public() for h in language_hits])[:10000]
-                g = None if req.evidence_only else await self._language_assistance(q, language_evidence)
+                    language_contexts = [h.public() for h in language_hits]
+                    language_evidence = authoritative_context(language_contexts)[:10000]
+                    # Prefer complete reviewed evidence over a model's memory for
+                    # spelling/word-form tasks. Applied sentence exercises still
+                    # need interpretation and the bounded language reviewer.
+                    if re.search(r"\b(?:eja\w*|dieja|terpisah|dirapatkan|rapat|jarak)\b", q, re.I):
+                        exact = reviewed_rule_answer(q, language_contexts)
+                        if exact:
+                            grounded_rule = await self._validate_generated(q,
+                                Generated(exact, "reviewed-rules-v2", "reviewed_dbp_rules", language_contexts, cacheable=False), intent)
+                g = grounded_rule or (None if req.evidence_only else await self._language_assistance(q, language_evidence))
                 if g is None:
                     g = await self._generate(intent, q, q_emb, mode)
                     g = await self._validate_generated(q, g, intent, deep=req.reasoning_mode == "deep")
@@ -2397,6 +2420,8 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
                                **(dict(svc.web.stats) if svc.web else {})},
                 "indexing": dict(svc.indexer.stats) if svc.indexer else {},
                 "style": dict(svc.stats),
+                "evaluation": await asyncio.to_thread(exam_summary,
+                    os.environ.get("EXAM_OUTPUT", str(Path.home()/".warisan/exam")), RELEASE_BUILD),
                 "retention": {"days": s.retention_days, "last_run": svc.retention.last if svc.retention else {}},
                 "cache": {"entries": len(svc.cache), **svc.cache.stats}})
 

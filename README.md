@@ -147,3 +147,16 @@ No repository-wide software license has been declared. Confirm permissions with 
 The current Dockerfile and root Compose configuration target the root H200 API. The archived AMD Compose file is `docs/legacy/compose.amd.yml`. Native deployment uses `deploy/warisan_ctl.sh` and the private [environment template](deploy/env.example). Actual model weights and reference collections are provisioned separately.
 
 The candidate adds post-generation evidence checks, safe cache persistence, durable crawler queues, real source links and conflict-safe browser history. Model verification is not independent proof of linguistic accuracy. Public launch still requires stable hosting, provider credential rotation, a reviewed benchmark, capacity/outage tests and off-host recovery validation. See [candidate operations](docs/production-repair/OPERATIONS.md).
+
+### Continuous quality checks
+
+The [continuous examiner](docs/continuous-examination.md) runs a versioned
+43-case development exam and a low-rate, resumable day-and-night monitor from
+any computer with Python. Reports distinguish closed checks, failures, operational
+errors and answers requiring expert review; they do not claim a factual accuracy
+percentage. Only source documents enter ChromaDB, never generated test answers.
+
+### Release verification and memory
+
+- [21 October retest findings and unresolved release blockers](docs/retest-2026-10-21.md)
+- [H200 memory reduction and vLLM versus GGUF](docs/memory-and-serving.md)

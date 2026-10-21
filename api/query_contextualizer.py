@@ -35,7 +35,7 @@ class VLLMContextualizer:
 
 _QUOTES = re.compile(r'''["“‘'«]([^"”’'»\n]{1,100})["”’'»]''')
 _DEPENDENT = re.compile(
-    r"\b(?:untuk setiap satu|bagi setiap satu|yang tadi|yang pertama|yang kedua|"
+    r"\b(?:untuk setiap satu|bagi setiap satu|yang manakah|yang mana|yang tadi|yang pertama|yang kedua|"
     r"contoh lagi|contoh pula|itu|tersebut|tadi|each one|each of them|that one|those)\b"
     r"|(?:لكل منهما|لكل منها|أمثلة أخرى)", re.I,
 )
@@ -51,12 +51,21 @@ _ALLOWED_REWRITE = _STOP | frozenset('semula lengkap secara kata pemeri bandingk
 def requires_context(query: str) -> bool:
     if not isinstance(query, str):
         raise TypeError("current_query must be text")
+    change = re.match(r"^(?:sekarang[, ]+)?(?:abaikan|lupakan)\s+topik\s+(?:tadi|sebelum ini)[.!?;]\s*(.+)$", query.strip(), re.I)
+    if change and not requires_context(change.group(1)):
+        return False
+    # Demonstratives inside a complete hypothetical/reporting clause refer to
+    # that supplied clause, not necessarily to an earlier conversation turn.
+    if re.match(r"^(?:apabila|sekiranya|jika)\b", query.strip(), re.I) and len(query.split()) >= 12:
+        return False
     # A full multiple-choice exercise supplies its own context; demonstratives
     # inside the quoted sentence ("peserta itu") do not refer to chat history.
     if re.search(r"\bA\s*[.)].+\bB\s*[.)].+\bC\s*[.)]", query, re.I | re.S):
         return False
     # Standalone definitions and explicitly named terms must not become false follow-ups.
     if re.search(r"^(?:apa|apakah|siapa|siapakah)\s+(?:itu|ialah|maksud)\s+(?!(?:yang|tadi|itu|tersebut)\b)\S", query, re.I):
+        return False
+    if re.search(r"(?:بين|\bantara|\bbandingkan)\s+['\"‘]?[^\W_]+['\"’]?\s+(?:و|dan|dengan|versus|vs)\s+['\"‘]?[^\W_]+", query, re.I):
         return False
     if _QUOTES.search(query) and not re.search(r"\b(?:tadi|itu|ini|tersebut|yang pertama|yang kedua|that one|those)\b", _QUOTES.sub("", query), re.I):
         return False
@@ -151,6 +160,10 @@ async def reformulate_query(chat_history: list[dict[str, object]], current_query
                   else "; the terms are: " if re.search(r"\b(?:give|provide|examples?)\b", query, re.I)
                   else "; istilah yang dimaksudkan: ")
         return query.rstrip(".?!؟") + suffix + ", ".join(json.dumps(t, ensure_ascii=False) for t in terms) + "."
+    if terms and len(terms) <= 4 and not task_contract(query).examples:
+        # Preserve a follow-up operation (including negation) verbatim. Append
+        # only user-established entities; a model need not paraphrase the task.
+        return query.rstrip(".?!؟") + "; istilah yang dimaksudkan: " + ", ".join(json.dumps(t,ensure_ascii=False) for t in terms) + "."
     messages = [
         {"role":"system", "content":CONTEXTUALIZER_SYSTEM},
         {"role":"user", "content":json.dumps({"history":history,"current_query":query},ensure_ascii=False)},

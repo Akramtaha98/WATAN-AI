@@ -73,3 +73,6 @@ node_modules/
 /.venv/
 .env.*
 !.env.example
+
+# Continuous exam results may contain private prompts; version the suite, not runs.
+/Output/Exam/

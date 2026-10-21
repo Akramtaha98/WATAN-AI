@@ -21,3 +21,8 @@ test("untrusted model output cannot create executable links or tracking images",
   assert.doesNotMatch(html, /<a |<img|<script/);
   assert.match(html, /caption/);
 });
+test("official Jendela DBP links are hidden with other DBP references", () => {
+  const html=render('[Jendela DBP](https://dewanbahasa.jendeladbp.my/2022/04/11/3186/)');
+  assert.match(html,/Jendela DBP/);
+  assert.doesNotMatch(html,/<a /);
+});

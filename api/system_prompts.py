@@ -70,13 +70,22 @@ class TaskContract:
 
 
 def task_contract(query: str) -> TaskContract:
-    if re.search(r"\b(?:ejaan|dieja|mengeja|tatabahasa|takrif|spelling|definition of|maksud perkataan|erti perkataan)\b", query, re.I):
-        return TaskContract(examples=bool(re.search(r"\bcontoh\b", query, re.I)))
+    examples=bool(re.search(r"\b(?:contoh(?:nya)?|examples?)\b|(?:أمثلة|مثالين|مثال)", query, re.I))
+    doc_word=bool(re.search(r"\b(?:dokumen|documents?|paperwork)\b|(?:وثائق|مستندات)", query, re.I))
+    doc_request=doc_word and bool(re.search(
+        r"\b(?:senarai\w*|diperlukan|perlu|memohon|permohonan|required|needed|bring|submit|list|apply)\b"
+        r"|(?:مطلوب|المطلوب|يلزم|نحتاج)|\b(?:apakah|what|which)\s+(?:dokumen|documents?)\b", query,re.I))
+    # A source document is not a required application document. Conversely,
+    # 'not a generic definition' must not erase an explicit document-list task.
+    lexical=bool(re.search(r"\b(?:ejaan|dieja|mengeja|tatabahasa|spelling|maksud perkataan|erti perkataan)\b",query,re.I))
+    definition=bool(re.search(r"\b(?:takrif|definition of)\b",query,re.I))
+    if (lexical or definition) and not doc_request:
+        return TaskContract(examples=examples)
     return TaskContract(
-        documents=bool(re.search(r"\b(?:dokumen|documents?|paperwork)\b|(?:وثائق|مستندات)", query, re.I)),
+        documents=doc_request,
         requirements=bool(re.search(r"\b(?:syarat(?:-syarat)?|kelayakan|eligibility|requirements?)\b|شروط", query, re.I)),
         procedure=bool(re.search(r"\b(?:prosedur|langkah|tatacara|procedure|steps|how to apply|cara(?: untuk)? memohon|bagaimana(?: cara)? memohon)\b|(?:خطوات|إجراءات|كيفية التقديم|كيف أتقدم)", query, re.I)),
-        examples=bool(re.search(r"\b(?:contoh(?:nya)?|examples?)\b|(?:أمثلة|مثالين)", query, re.I)),
+        examples=examples,
     )
 
 

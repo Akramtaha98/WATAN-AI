@@ -7,9 +7,9 @@ from dbp_documents import allowed_dbp_url,document_text,DBPDocumentSource
 
 @pytest.mark.parametrize('url',['https://dbp.gov.my/a.pdf','https://prpm.dbp.gov.my/Cari1?keyword=ayat','https://dewanbahasa.jendeladbp.my/'])
 def test_domains(url):
-    assert allowed_dbp_url(url) == url.startswith(('https://dbp.gov.my/','https://prpm.dbp.gov.my/'))
+    assert allowed_dbp_url(url)  # Jendela DBP is linked by the official dbp.gov.my portal.
 
-@pytest.mark.parametrize('url',['http://dbp.gov.my/a','https://dbp.gov.my.evil.test/','https://evil.test/dbp.gov.my','https://u:p@dbp.gov.my/','https://dbp.gov.my:444/a','https://dbp.gov.my/wp-admin/'])
+@pytest.mark.parametrize('url',['http://dbp.gov.my/a','https://dbp.gov.my.evil.test/','https://jendeladbp.my.evil.test/','https://evil.test/dbp.gov.my','https://u:p@dbp.gov.my/','https://dbp.gov.my:444/a','https://dbp.gov.my/wp-admin/'])
 def test_reject_untrusted_or_private_paths(url):assert not allowed_dbp_url(url)
 
 def test_official_reply_is_separate_from_user_claim():

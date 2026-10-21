@@ -11,7 +11,7 @@ export function safeWebUrl(value) {
 }
 
 export function isDbpUrl(value) {
-  try { const host = new URL(value).hostname.toLowerCase(); return host === "dbp.gov.my" || host.endsWith(".dbp.gov.my"); } catch { return false; }
+  try { const host = new URL(value).hostname.toLowerCase(); return host === "dbp.gov.my" || host.endsWith(".dbp.gov.my") || host === "jendeladbp.my" || host.endsWith(".jendeladbp.my"); } catch { return false; }
 }
 
 // Presentation only: original responses and provenance stay intact in stored data.
