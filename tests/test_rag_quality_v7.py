@@ -313,7 +313,8 @@ def test_processor_one_example_per_term_does_not_return_extra_examples():
     from api.grounding import reviewed_rules
     contexts=[{'id':'reviewed-test','kind':'rule','snippet':text} for _,text,_ in reviewed_rules('ialah dan adalah')]
     answer=reviewed_comparison_examples('Berikan satu contoh bagi ialah dan adalah.',contexts)
-    assert answer and len(answer.splitlines())==2
+    assert answer and len([line for line in answer.splitlines() if line[:1].isdigit()])==2
+    assert 'frasa nama' in answer
     assert 'Ali ialah seorang guru.' in answer and 'Vitamin C adalah baik untuk kesihatan.' in answer
 
 

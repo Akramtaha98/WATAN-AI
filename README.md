@@ -38,6 +38,8 @@ The repository includes a React interface, Vercel JavaScript functions, an H200-
 
 The active product policy is Malay-only: foreign-language questions are rejected in Malay and translation is disabled. Generated explanations and user feedback still require validation. Feedback is stored for human review and does not automatically retrain the model. Jawi conversion is explicitly unsupported until validated.
 
+The open-domain candidate distinguishes source-backed semantic answers from labelled general model knowledge. It can read allowlisted public DBP, government, Wikipedia and news pages on demand, subject to robots rules and bounded extraction. Current facts and administrative details still require suitable evidence. See [open-domain behavior and limits](docs/open-domain-2026-10-21.md).
+
 ## Architecture
 
 ```mermaid

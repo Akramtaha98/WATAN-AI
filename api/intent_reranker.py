@@ -6,6 +6,7 @@ Keyword matches are a retrieval aid, not proof that a document answers a query.
 from __future__ import annotations
 
 import math
+import asyncio
 import re
 import httpx
 from collections.abc import Mapping, Sequence
@@ -146,21 +147,27 @@ def parse_passport_sections(markup: str) -> list[dict[str, object]]:
 
 
 async def fetch_passport_sections(client: httpx.AsyncClient) -> list[dict[str, object]]:
-    """Fetch one allowlisted HTTPS page with bounded time/size; redirects rejected."""
-    try:
-        async with client.stream('GET', PASSPORT_SOURCE, timeout=8.0, follow_redirects=False) as response:
-            if response.status_code != 200 or 'text/html' not in response.headers.get('content-type', ''):
-                return []
-            chunks: list[bytes] = []
-            size = 0
-            async for chunk in response.aiter_bytes():
-                size += len(chunk)
-                if size > 1_000_000:
+    """Bounded official fetch; retry one transient failure, never bypass a denial."""
+    for attempt in range(2):
+        try:
+            async with client.stream('GET', PASSPORT_SOURCE, timeout=8.0, follow_redirects=False) as response:
+                if response.status_code >= 500:
+                    if attempt==0:
+                        await asyncio.sleep(0.2)
+                        continue
                     return []
-                chunks.append(chunk)
-        return parse_passport_sections(b''.join(chunks).decode('utf-8', errors='replace'))
-    except (TimeoutError, OSError, ValueError, httpx.HTTPError):
-        return []
+                if response.status_code != 200 or 'text/html' not in response.headers.get('content-type', ''):
+                    return []
+                chunks: list[bytes] = []
+                size = 0
+                async for chunk in response.aiter_bytes():
+                    size += len(chunk)
+                    if size > 1_000_000:return []
+                    chunks.append(chunk)
+            return parse_passport_sections(b''.join(chunks).decode('utf-8', errors='replace'))
+        except (TimeoutError, OSError, ValueError, httpx.HTTPError):
+            if attempt==0:await asyncio.sleep(0.2)
+    return []
 
 
 class PassportSelection:

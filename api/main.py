@@ -101,7 +101,7 @@ from api.exam_status import exam_summary
 from api.provided_context import passage_task, answer_passage
 from api.output_policy import request_rejection, present_answer, clean_body, is_malay, TRANSLATION_DISABLED
 from api.correction import correction_sentence, correct_sentence
-from api.source_policy import attributed_source_query, publisher_domains
+from api.source_policy import attributed_source_query, publisher_domains, matches_publisher, retrieval_subject, search_terms
 from api.language_assistance import eligible_language_assistance, reviewed_language_note, prepare_language_question, reviewed_surface_choices, LANGUAGE_ASSISTANCE_SYSTEM, LANGUAGE_REVIEW_SYSTEM
 from api.response_guards import (ENTITY_GUARD, InvalidResponse, clean_and_validate_response,
                                  resolve_service_reference, clarification_for)
@@ -114,6 +114,9 @@ from api.post_processor import (validate_and_clean_response, validate_task_align
                                 reviewed_rule_answer, complete_official_answer, requests_specific_attribute)
 from api.vision import VisionClient, VisionError, ImageInputError, MAX_DATA_URL
 from api.intent_reranker import rerank_contexts, passport_documents_query, fetch_passport_sections, select_passport_sections
+from api.semantic_evidence import synthesize, proof_valid, SemanticProof
+from api.general_assistance import semantic_allowed, answer_general, limitation
+from api.source_reader import SourceReader
 VERIFY_SYSTEM += COMPLETENESS_VERIFIER_SUFFIX
 REPAIR_SYSTEM += RAG_SYSTEM_PROMPT
 VERIFY_SYSTEM += ENTITY_GUARD + '\nFor unspecified or mismatched entities return {"supported":false,"source_ids":[]}.\n'
@@ -127,8 +130,8 @@ NOT_FOUND = "Berdasarkan rujukan DBP yang sedia ada, tiada maklumat khusus menge
 # ════════════════════════════════════════════════════════════════════════════
 # 1. Settings
 # ════════════════════════════════════════════════════════════════════════════
-RELEASE_BUILD = "2026-10-21.malay-completeness-4"
-PROMPT_VERSION = "2026-10-21.malay-v14"     # bump whenever a prompt, router rule or post-processing step changes answers
+RELEASE_BUILD = "2026-10-21.open-domain-6"
+PROMPT_VERSION = "2026-10-21.malay-v16"     # bump whenever a prompt, router rule or post-processing step changes answers
 
 
 @dataclass(frozen=True)
@@ -936,6 +939,8 @@ class WebSearch:
                 self.stats[f"{prov}_errors"] += 1
                 continue
             results = self._clean(raw)
+            if domains:
+                results = [r for r in results if matches_publisher(r.url, domains)]
             if results:
                 self.stats[f"{prov}_ok"] += 1
                 return results
@@ -1001,7 +1006,7 @@ class WebSearch:
                    (x.strip() for x in self.s.web_blocked_domains.split(",")) if d):
                 self.stats["dropped_blocked_domain"] += 1               # video / social sites are not sources
                 continue
-            key = (u.netloc.lower().removeprefix("www."), u.path.rstrip("/"))
+            key = (u.netloc.lower().removeprefix("www."), u.path.rstrip("/"), u.query)
             snippet = clean_snippet(text, self.s.web_snippet_chars)
             fp = normalize(snippet)[:120]
             if key in seen_url or fp in seen_txt or len(snippet.split()) < 8:
@@ -1429,8 +1434,7 @@ RESPONSE_TEMPLATE = (
     "2. Jika jawapan memerlukan huraian, analisis sintaksis atau lebih daripada satu langkah, ciri atau contoh, "
     "sambung dengan senarai bernombor (1., 2., ...) atau berpoin (-) yang logik. Soalan yang hanya memerlukan "
     "satu fakta ringkas tidak perlu senarai.\n"
-    "3. Akhiri dengan satu baris \"Rujukan:\" yang menyebut rumus, kamus, buku tatabahasa atau URL yang benar-benar "
-    "terdapat dalam RUJUKAN. Jangan mereka sumber, edisi atau nombor halaman. Jika tiada rujukan, tinggalkan baris itu."
+    "3. Jangan tulis Rujukan, URL atau pautan dalam isi jawapan. Sumber disediakan sebagai metadata berasingan."
 )
 
 BAKU_RULES = (
@@ -1641,6 +1645,7 @@ class PinRequest(BaseModel):
 
 @dataclass
 class Generated:
+    semantic_proof: Optional[SemanticProof] = dataclasses.field(default=None, kw_only=True)
     answer: str
     model_used: str
     retrieval_source: str
@@ -1814,6 +1819,9 @@ class RagService:
             self._safe(self.general.dense(q_emb, s.k_candidates), "general-dense"),
             self._safe(self.general.sparse(q, s.k_candidates), "general-bm25"))
         fused = rrf_fuse([dense, sparse], s.rrf_k, s.k_candidates)
+        domains = publisher_domains(q)
+        if domains:
+            fused = [h for h in fused if matches_publisher(h.url, domains)]
         ordered = rerank_contexts(q, [h.public() for h in fused])
         by_id = {h.id: h for h in fused}
         fused = [by_id[c["id"]] for c in ordered][:s.final_n]
@@ -1882,6 +1890,19 @@ class RagService:
         return [r for r in results if len(topic & set(tokenize(r.title + " " + r.text))) >= need
                 or (not short and len(topic & set(tokenize(r.title))) >= 2)]
 
+    async def _semantic_answer(self, q: str, contexts: list[dict], source: str, score=None) -> Optional[Generated]:
+        if not semantic_allowed(q):
+            return None
+        try:
+            result = await synthesize(q, contexts, self.llm, self.s.general_model)
+            if result:
+                answer, used, selected, proof = result
+                return Generated(answer, used, source, selected, cacheable=False, insufficient=False,
+                                 max_score=score, semantic_proof=proof)
+        except (LLMError, ValueError, TypeError, AttributeError, InvalidResponse):
+            self.stats['semantic_evidence_misses'] += 1
+        return None
+
     # -- controlled web fallback ----------------------------------------
     async def _web_fallback(self, q: str, *, dbp_flow: bool, max_score: float) -> Optional[Generated]:
         """Insufficient local context -> live web snippets (Tavily, then DuckDuckGo), cleaned and Malay-only,
@@ -1896,18 +1917,40 @@ class RagService:
         doms = (list(dict.fromkeys([d.strip() for d in s.web_dbp_domains.split(",") if d.strip()] + ["jendeladbp.my"])) if dbp_flow
                 else ["gov.my", "ukm.my"] if administrative else named_source or ["gov.my", "ms.wikipedia.org"])
         if doms:
-            results = await self.web.search(q, doms)
+            results = await self.web.search(search_terms(q), doms)
         if not results and not dbp_flow and not administrative and not named_source:
-            results = await self.web.search(q)
+            results = await self.web.search(search_terms(q))
         if dbp_flow:
             results = [r for r in results if dbp_url(r.url)]
+        expanded_docs = {}
+        if results and semantic_allowed(q):
+            if not hasattr(self, '_source_reader'):
+                self._source_reader = SourceReader()
+            expanded = await asyncio.gather(*(self._source_reader.read(r.url, search_terms(q)) for r in results[:3]))
+            enriched = []
+            for index, result in enumerate(results):
+                doc = expanded[index] if index < len(expanded) else None
+                if doc:
+                    expanded_docs[doc['url']] = doc
+                    result = WebResult(doc['title'], doc['url'], doc['snippet'])
+                enriched.append(result)
+            results = enriched
         if not administrative:
-            results = self._relevant(q, results)
+            results = self._relevant(retrieval_subject(q), results)
         if administrative:
             ranked = rerank_contexts(q, [{"snippet":r.text,"title":r.title,"url":r.url} for r in results])
             results = [WebResult(str(c["title"]), str(c["url"]), str(c["snippet"])) for c in ranked]
         if not results:
             return None
+        if semantic_allowed(q):
+            contexts = []
+            for index, r in enumerate(results, 1):
+                doc = expanded_docs.get(r.url)
+                contexts.append({'id':f'web{index}', 'kind':'web', 'score':0.0,
+                    **(doc or {'title':r.title, 'url':r.url, 'snippet':r.text})})
+            semantic = await self._semantic_answer(q, contexts, 'live_web_semantic', max_score)
+            if semantic:
+                return semantic
         hits = [Hit(f"web{i}", r.text, "web", 0.0, title=r.title, url=r.url) for i, r in enumerate(results, 1)]
         msgs = build_messages(WEB_SYSTEM + ENTITY_GUARD, q, hits, s.web_snippet_chars)
         answer, used = await self.llm.chat([s.web_model, s.general_model], msgs, False)
@@ -1971,6 +2014,10 @@ class RagService:
             reviewed = reviewed_rule_answer(q, [h.public() for h in hits])
             if reviewed:
                 return Generated(reviewed, "reviewed-rules-v2", src, [h.public() for h in hits])
+            if semantic_allowed(q) and hits:
+                semantic = await self._semantic_answer(q, [h.public() for h in hits if dbp_url(h.url)], src, max_dense)
+                if semantic:
+                    return semantic
             msgs = build_messages(dbp_system, q, hits, s.max_ctx_chars)
             models, thinking = [s.dbp_model, s.dbp_fallback_model], False   # keep trained <think> behaviour
         else:
@@ -1990,6 +2037,15 @@ class RagService:
                     return Generated(quoted, "official-extract-v1", "official_document_sections",
                                      sections, cacheable=False)
             hits, src, max_dense = await self._retrieve_general(q, q_emb)
+            if semantic_allowed(q) and hits:
+                relevant = self._relevant(q, [WebResult(h.title,h.url,h.text) for h in hits if h.url])
+                urls = {r.url for r in relevant}
+                domains = publisher_domains(q)
+                contexts = [h.public() for h in hits if h.url in urls and
+                    (not domains or matches_publisher(h.url, domains))]
+                semantic = await self._semantic_answer(q, contexts, 'retrieved_semantic', max_dense)
+                if semantic:
+                    return semantic
             insufficient = (not hits) or max_dense < s.general_min_score or year_unsupported(q, hits)  # general gate (+ year check)
             if insufficient:
                 self.stats["general_gate_trips"] += 1
@@ -2015,6 +2071,10 @@ class RagService:
         Malformed/unavailable verification fails closed. No answer enters cache before this.
         """
         g = generated
+        if g.semantic_proof is not None:
+            if semantic_allowed(q) and proof_valid(q, g.answer, g.contexts, g.semantic_proof):
+                return dataclasses.replace(g, insufficient=False, cacheable=False)
+            return dataclasses.replace(g, answer=INFORMATION_NOT_SPECIFIED, contexts=[], insufficient=True, cacheable=False)
         if g.model_used == "category-clarification-v1" and passport_documents_query(q):
             selection = select_passport_sections(q, g.contexts)
             if selection.clarification and selection.clarification == g.answer:
@@ -2254,7 +2314,17 @@ class RagService:
                 if g is None:
                     g = await self._generate(intent, q, q_emb, mode)
                     g = await self._validate_generated(q, g, intent, deep=req.reasoning_mode == "deep")
-                if g.insufficient and g.retrieval_source != "official_category_clarification":
+                if g.insufficient and semantic_allowed(q) and g.retrieval_source != "official_category_clarification" and not req.evidence_only:
+                    try:
+                        general = await answer_general(q, self.llm, self.s.general_model)
+                    except (LLMError, ValueError, TypeError, AttributeError, InvalidResponse):
+                        general = None
+                    if general:
+                        g = Generated(general[0], general[1], 'general_assistance', [], cacheable=False, insufficient=False)
+                    elif g.answer in (NOT_FOUND, INFORMATION_NOT_SPECIFIED):
+                        g = Generated(limitation(q), 'none', 'source_unavailable', [], cacheable=False, insufficient=True)
+                if g.insufficient and g.retrieval_source not in ("official_category_clarification", "source_unavailable"):
+
                     # Keep the exact controlled attribute refusal while discarding
                     # every factual candidate that failed the final barrier.
                     refusal = INFORMATION_NOT_SPECIFIED if g.answer == INFORMATION_NOT_SPECIFIED else NOT_FOUND

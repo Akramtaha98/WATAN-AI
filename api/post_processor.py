@@ -165,8 +165,10 @@ def reviewed_rule_answer(question: str, contexts: Sequence[Mapping[str, object]]
     """
     if requests_specific_attribute(question) or task_contract(question).administrative:
         return None
-    if task_contract(question).examples:
+    if task_contract(question).examples and all(re.search(r'\b'+term+r'\b',question,re.I) for term in ('ialah','adalah')):
         return reviewed_comparison_examples(question, contexts)
+    if re.search(r'\bcontoh',question,re.I):
+        return None  # Explicit open-ended quotas need semantic/model task review.
     rows = [c for c in contexts if c.get('kind') == 'rule'
             and str(c.get('id', '')).startswith('reviewed-')]
     if not rows:

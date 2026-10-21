@@ -11,6 +11,8 @@ const BACKEND_TIMEOUT_MS = Number(process.env.RAG_TIMEOUT_MS || 50_000);
 const CONV_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 export function mapBackend(d, question, body) {
+  const generalAnswer = d.retrieval_source === "general_assistance";
+  const limitedAnswer = d.retrieval_source === "source_unavailable";
   const languageAnswer = d.retrieval_source === "language_assistance";
   const imageAnswer = d.intent === "IMAGE_UNDERSTANDING" || d.retrieval_source === "user_image";
   const policyAnswer = d.intent === "LANGUAGE_RESTRICTION";
@@ -33,12 +35,12 @@ export function mapBackend(d, question, body) {
   });
   return {
     api_version: "1",
-    answer_mode: imageAnswer ? "image" : passageAnswer ? "reading" : policyAnswer ? "direct" : languageAnswer ? "direct" : "research", search_performed: !imageAnswer && !passageAnswer && !policyAnswer && !languageAnswer && (sources.length > 0 || !["", "none"].includes(d.retrieval_method || d.retrieval_source || "")),
+    answer_mode: imageAnswer ? "image" : passageAnswer ? "reading" : policyAnswer ? "direct" : (languageAnswer || generalAnswer || limitedAnswer) ? "direct" : "research", search_performed: !imageAnswer && !passageAnswer && !policyAnswer && !languageAnswer && !generalAnswer && !limitedAnswer && (sources.length > 0 || !["", "none"].includes(d.retrieval_method || d.retrieval_source || "")),
     answer: d.answer,
     question,
     conversation_id: d.conversation_id || (CONV_ID_RE.test(String(body?.conversation_id || "")) ? body.conversation_id : null),
     model: d.model || d.model_used || "",
-    provider: passageAnswer ? "user-provided-context" : languageAnswer ? "model-language-assistance" : "warisan-rag",
+    provider: generalAnswer ? "model-general-assistance" : limitedAnswer ? "source-verification-unavailable" : passageAnswer ? "user-provided-context" : languageAnswer ? "model-language-assistance" : "warisan-rag",
     retrieval_method: d.retrieval_method || d.retrieval_source || "",
     cached: Boolean(d.cached),
     cache_similarity: typeof d.cache_similarity === "number" ? d.cache_similarity : null,

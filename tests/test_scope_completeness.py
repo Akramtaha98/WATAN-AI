@@ -40,7 +40,7 @@ def test_explanation_and_exact_example_count_are_both_preserved():
     examples_only='\n'.join(l for l in answer.splitlines() if l[:1].isdigit())
     with pytest.raises(ResponseValidationError,match='Explanation'):
         validate_task_alignment(q,examples_only)
-    assert not task_contract('Berikan dua contoh bagi ialah dan adalah.').explanation
+    assert task_contract('Berikan dua contoh bagi ialah dan adalah.').explanation
 
 
 def test_adult_first_application_does_not_include_children_renewal_or_specials():

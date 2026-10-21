@@ -41,3 +41,11 @@ test('provided passages are labelled as reading without claiming DBP or web retr
   assert.equal(result.provider,'user-provided-context');
   assert.deepEqual(result.sources,[]);
 });
+
+test('model general knowledge is labelled separately from retrieved evidence', () => {
+  const d=mapBackend({answer:'Penjelasan umum.',model_used:'m',retrieval_source:'general_assistance',contexts:[]},'Soalan',{});
+  assert.equal(d.provider,'model-general-assistance');
+  assert.equal(d.answer_mode,'direct');
+  assert.equal(d.search_performed,false);
+  assert.equal(d.sources.length,0);
+});
