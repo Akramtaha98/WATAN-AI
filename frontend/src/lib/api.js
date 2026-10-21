@@ -26,7 +26,7 @@ function normalizeSource(x, i) {
 export function normalizeChatResponse(payload) {
   return {
     answer: hideReasoning(payload?.answer).trim(),
-    answerMode: ["direct", "image"].includes(payload?.answer_mode) ? payload.answer_mode : "research",
+    answerMode: ["direct", "image", "reading"].includes(payload?.answer_mode) ? payload.answer_mode : "research",
     searchPerformed: payload?.search_performed !== false,
     question: String(payload?.question || "").trim(),
     apiVersion: String(payload?.api_version || ""),

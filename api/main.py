@@ -98,6 +98,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from api.grounding import reviewed_rules, dbp_url, VERIFY_SYSTEM, REPAIR_SYSTEM
 from api.exam_status import exam_summary
+from api.provided_context import passage_task, answer_passage
 from api.source_policy import attributed_source_query, publisher_domains
 from api.language_assistance import eligible_language_assistance, reviewed_language_note, prepare_language_question, reviewed_surface_choices, LANGUAGE_ASSISTANCE_SYSTEM, LANGUAGE_REVIEW_SYSTEM
 from api.response_guards import (ENTITY_GUARD, InvalidResponse, clean_and_validate_response,
@@ -124,8 +125,8 @@ NOT_FOUND = "Berdasarkan rujukan DBP yang sedia ada, tiada maklumat khusus menge
 # ════════════════════════════════════════════════════════════════════════════
 # 1. Settings
 # ════════════════════════════════════════════════════════════════════════════
-RELEASE_BUILD = "2026-10-20.exam-repair-3"
-PROMPT_VERSION = "2026-10-20.language-v8"     # bump whenever a prompt, router rule or post-processing step changes answers
+RELEASE_BUILD = "2026-10-21.cpu-reading-3"
+PROMPT_VERSION = "2026-10-21.reading-v9"     # bump whenever a prompt, router rule or post-processing step changes answers
 
 
 @dataclass(frozen=True)
@@ -1556,6 +1557,7 @@ def is_followup(q: str, history: list[dict]) -> bool:
 # 9. Orchestrator
 # ════════════════════════════════════════════════════════════════════════════
 class ChatRequest(BaseModel):
+    context: Optional[str] = Field(None, max_length=12000)
     image: Optional[str] = Field(None, max_length=MAX_DATA_URL)
     question: str = Field(..., min_length=1, max_length=2000)
     use_cache: bool = True
@@ -2137,6 +2139,16 @@ class RagService:
     # -- public entry ---------------------------------------------------
     async def chat(self, req: ChatRequest) -> ChatResponse:
         t0 = time.perf_counter()
+        reading = passage_task(req.question, req.context)
+        if reading:
+            try:
+                answer, model, missing = await answer_passage(reading, self.llm, self.s.general_model)
+            except (ValueError, TypeError, InvalidResponse):
+                answer, model, missing = ("Saya belum dapat menghasilkan jawapan yang disahkan daripada petikan ini. Sila nyatakan bahagian yang ingin dianalisis dengan lebih khusus.", "none", True)
+            return ChatResponse(answer=answer, intent="READING_COMPREHENSION", model_used=model,
+                retrieval_source="user_passage", insufficient_context=missing, contexts=[],
+                conversation_id=req.conversation_id, reasoning_mode=req.reasoning_mode,
+                response_time_ms=round((time.perf_counter()-t0)*1000,1))
         q = " ".join(req.question.split())
         original_q, resolved_q = q, ""
         history = sanitize_history(req.history)

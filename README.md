@@ -160,3 +160,5 @@ percentage. Only source documents enter ChromaDB, never generated test answers.
 
 - [21 October retest findings and unresolved release blockers](docs/retest-2026-10-21.md)
 - [H200 memory reduction and vLLM versus GGUF](docs/memory-and-serving.md)
+
+- [CPU retrieval migration and supplied-passage verification](docs/cpu-reading-2026-10-21.md)

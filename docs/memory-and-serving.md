@@ -38,3 +38,7 @@ Primary references (checked 2026-10-21):
 - https://docs.vllm.ai/en/latest/configuration/optimization/
 - https://docs.vllm.ai/en/latest/features/quantization/quantized_kvcache/
 - https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md
+
+## CPU migration follow-up
+
+On 21 October 2026 the API retrieval encoder was moved to CPU/FP32. GPU 0 allocation dropped from 39,713 to 36,217 MiB (3,496 MiB released), with the text-model supervisor unchanged. See [CPU retrieval and passage comprehension](cpu-reading-2026-10-21.md) and the measured retest findings. This supersedes the earlier CPU-candidate recommendation; the text LLM remains GPU-backed.

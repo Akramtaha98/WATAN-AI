@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AnswerMarkdown, isDbpUrl, withoutDbpLinks } from "./lib/answer-markdown.js";
+import { AnswerMarkdown, isDbpUrl, citationText } from "./lib/answer-markdown.js";
 import { validateImageDimensions } from "./lib/image-input.js";
 import {
   ArrowUp,
@@ -203,11 +203,11 @@ function SourceList({ sources }) {
             <div className="source-item" key={source.index}>
               <span>{source.index}</span>
               <div>
-                {safeSourceUrl(source.url) && !isDbpUrl(source.url)
+                {safeSourceUrl(source.url)
                   ? <a href={safeSourceUrl(source.url)} target="_blank" rel="noopener noreferrer">{source.title || source.url}</a>
                   : <strong>{source.title || (isDbpUrl(source.url) ? "Rujukan DBP" : "Rujukan tanpa pautan")}</strong>}
                 {source.referenceType === "archive_lookup" && <small>Petikan arkib DBP</small>}
-                <p>{withoutDbpLinks(source.excerpt || source.preview)}</p>
+                <p>{citationText(source.excerpt || source.preview)}</p>
               </div>
             </div>
           ))}
@@ -290,7 +290,7 @@ function Feedback({ message }) {
   }
 
   async function copyAnswer() {
-    await navigator.clipboard.writeText(withoutDbpLinks(message.content));
+    await navigator.clipboard.writeText(citationText(message.content));
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1800);
   }
@@ -316,7 +316,7 @@ function Feedback({ message }) {
         <p>{pair.comparison_type === "presentation" ? "Dua gaya penyampaian dengan fakta yang sama. Pilih gaya yang lebih jelas; ini menilai penyampaian, bukan membuktikan ketepatan." : "Kedua-dua jawapan melalui semakan bukti automatik, yang masih boleh tersilap."} Pilih “Kedua-duanya tidak tepat” jika perlu.</p>
         <div className="preference-options">{pair.options.map(option => <article key={option.id}>
           <h4>Jawapan {option.id}</h4>
-          <AnswerMarkdown>{withoutDbpLinks(option.answer)}</AnswerMarkdown>
+          <AnswerMarkdown>{citationText(option.answer)}</AnswerMarkdown>
           <button disabled={comparing || Boolean(choice)} aria-pressed={choice === option.id} onClick={() => chooseAnswer(option.id)}>
             {choice === option.id ? "✓ Dipilih" : `Pilih ${option.id}`}
           </button>
@@ -367,7 +367,7 @@ function Message({ message }) {
     setTranslating(true);
     setTranslationError("");
     try {
-      setTranslation(await translateAnswer(withoutDbpLinks(message.content)));
+      setTranslation(await translateAnswer(citationText(message.content)));
       setTranslationOpen(true);
     } catch (requestError) {
       setTranslationError(requestError.message);
@@ -386,10 +386,10 @@ function Message({ message }) {
         {assistant && message.meta && (
           <>
             <div className="answer-meta">
-              <span><BookMarked size={14} /> {message.meta.retrievalMethod === "language_assistance" ? "Analisis bahasa · pengetahuan model" : message.meta.answerMode === "image" ? "Analisis imej" : message.meta.answerMode === "direct" ? "Tanpa carian" : !message.meta.searchPerformed ? "Makluman" : message.meta.insufficientContext ? "Bukti tidak mencukupi" : "Carian bersumber"}</span>
+              <span><BookMarked size={14} /> {message.meta.retrievalMethod === "language_assistance" ? "Analisis bahasa · pengetahuan model" : message.meta.answerMode === "reading" ? "Analisis petikan anda" : message.meta.answerMode === "image" ? "Analisis imej" : message.meta.answerMode === "direct" ? "Tanpa carian" : !message.meta.searchPerformed ? "Makluman" : message.meta.insufficientContext ? "Bukti tidak mencukupi" : "Carian bersumber"}</span>
               <span className={message.meta.fallbackUsed ? "fallback-badge" : message.meta.thinkingMode === "thinking" ? "reasoning-badge" : "direct-badge"}>
                 {message.meta.fallbackUsed ? <Database size={13} /> : message.meta.thinkingMode === "thinking" ? <Sparkles size={13} /> : <Zap size={13} />}
-                {message.meta.answerMode === "image" ? "Berdasarkan lampiran" : message.meta.answerMode === "direct" ? "Jawapan langsung" : message.meta.thinkingMode === "thinking" ? "Semakan mendalam" : "Semakan rujukan"}
+                {message.meta.answerMode === "reading" ? "Berdasarkan petikan" : message.meta.answerMode === "image" ? "Berdasarkan lampiran" : message.meta.answerMode === "direct" ? "Jawapan langsung" : message.meta.thinkingMode === "thinking" ? "Semakan mendalam" : "Semakan rujukan"}
               </span>
               {message.meta.topScore !== null && <span title="Padanan petikan, bukan kebarangkalian jawapan betul">Padanan sumber {message.meta.topScore.toFixed(2)}</span>}
               {message.meta.qualityScore !== null && (

@@ -5,14 +5,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { AnswerMarkdown } from "../src/lib/answer-markdown.js";
 const render = (text) => renderToStaticMarkup(React.createElement(AnswerMarkdown, null, text));
 
-test("DBP URLs are hidden while explanation stays visible", () => {
+test("DBP URLs remain clickable with the explanation", () => {
   const html = render("Tanda soal menamatkan ayat tanya.\n\nRujukan: https://prpm.dbp.gov.my/Cari1?keyword=tanda+soal");
   assert.match(html, /Tanda soal/);
-  assert.doesNotMatch(html, /href=|prpm\.dbp|Rujukan:/);
+  assert.match(html, /href="https:\/\/prpm\.dbp/);
 });
-test("DBP descriptive links become plain text; unrelated links stay clickable", () => {
+test("DBP descriptive and unrelated links stay clickable", () => {
   const html = render("[DBP](https://prpm.dbp.gov.my/) https://example.org/wiki/Test_(topic)");
-  assert.equal((html.match(/<a /g) || []).length, 1);
+  assert.equal((html.match(/<a /g) || []).length, 2);
   assert.match(html, /DBP/);
   assert.match(html, /href="https:\/\/example.org/);
 });
@@ -21,8 +21,8 @@ test("untrusted model output cannot create executable links or tracking images",
   assert.doesNotMatch(html, /<a |<img|<script/);
   assert.match(html, /caption/);
 });
-test("official Jendela DBP links are hidden with other DBP references", () => {
+test("official Jendela DBP links remain clickable", () => {
   const html=render('[Jendela DBP](https://dewanbahasa.jendeladbp.my/2022/04/11/3186/)');
   assert.match(html,/Jendela DBP/);
-  assert.doesNotMatch(html,/<a /);
+  assert.match(html,/<a /);
 });

@@ -13,6 +13,7 @@ const CONV_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 export function mapBackend(d, question, body) {
   const languageAnswer = d.retrieval_source === "language_assistance";
   const imageAnswer = d.intent === "IMAGE_UNDERSTANDING" || d.retrieval_source === "user_image";
+  const passageAnswer = d.retrieval_source === "user_passage";
   const raw = Array.isArray(d.sources) && d.sources.length ? d.sources : (d.contexts || []);
   const sources = raw.map((x, i) => {
     const excerpt = String(x.excerpt ?? x.snippet ?? "").slice(0, 1200);
@@ -31,12 +32,12 @@ export function mapBackend(d, question, body) {
   });
   return {
     api_version: "1",
-    answer_mode: imageAnswer ? "image" : languageAnswer ? "direct" : "research", search_performed: !imageAnswer && !languageAnswer && (sources.length > 0 || !["", "none"].includes(d.retrieval_method || d.retrieval_source || "")),
+    answer_mode: imageAnswer ? "image" : passageAnswer ? "reading" : languageAnswer ? "direct" : "research", search_performed: !imageAnswer && !passageAnswer && !languageAnswer && (sources.length > 0 || !["", "none"].includes(d.retrieval_method || d.retrieval_source || "")),
     answer: d.answer,
     question,
     conversation_id: d.conversation_id || (CONV_ID_RE.test(String(body?.conversation_id || "")) ? body.conversation_id : null),
     model: d.model || d.model_used || "",
-    provider: languageAnswer ? "model-language-assistance" : "warisan-rag",
+    provider: passageAnswer ? "user-provided-context" : languageAnswer ? "model-language-assistance" : "warisan-rag",
     retrieval_method: d.retrieval_method || d.retrieval_source || "",
     cached: Boolean(d.cached),
     cache_similarity: typeof d.cache_similarity === "number" ? d.cache_similarity : null,
@@ -45,7 +46,7 @@ export function mapBackend(d, question, body) {
     intent: d.intent || "",
     resolved_question: d.resolved_question || "",
     response_time_ms: typeof d.response_time_ms === "number" ? d.response_time_ms : null,
-    dataset_mode: "dbp-chroma",
+    dataset_mode: passageAnswer ? "user-passage" : "dbp-chroma",
     fallback_used: false,
     sources,
     context_count: sources.length,
@@ -68,6 +69,9 @@ async function callRagBackend(body, clientIp = "") {
   if (body?.image != null && (typeof body.image !== "string" || body.image.length > 2_800_000 || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(body.image))) {
     throw Object.assign(new Error("Gunakan imej JPEG, PNG atau WebP di bawah 2 MB."), { statusCode: 422 });
   }
+  if (body?.context != null && (typeof body.context !== "string" || body.context.length > 12000)) {
+    throw Object.assign(new Error("Petikan mestilah teks sehingga 12000 aksara."), {statusCode:422});
+  }
   if (body?.image != null) {
     const health = await backendRequest("health");
     if (health?.capabilities?.vision !== true) {
@@ -75,6 +79,7 @@ async function callRagBackend(body, clientIp = "") {
     }
   }
   const payload = { ...(body?.image != null ? {image:body.image} : {}), question, use_cache: body?.use_cache !== false };
+  if (body?.context != null) payload.context = body.context;
   if (CONV_ID_RE.test(String(body?.conversation_id || ""))) payload.conversation_id = body.conversation_id;
   if (Array.isArray(body?.history)) {
     payload.history = body.history.slice(-6).map((h) => ({

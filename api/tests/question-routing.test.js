@@ -13,6 +13,7 @@ test("reviewed common question has a short answer and no search or citations", (
 test("explicit research, context, hard and unrecognized questions cannot bypass grounding", () => {
   for (const body of [
     { question: "Apakah fungsi tanda soal? Berikan rujukan." },
+    { question: "Apakah fungsi tanda soal?", context: "Petikan yang disediakan pengguna." },
     { question: "Apakah fungsi tanda soal?", reasoning_mode: "deep" },
     { question: "Apakah fungsi tanda soal?", history: [{role:"user",content:"Bandingkan dengan tanda seru"}] },
     { question: "Betulkah ejaan mengulangkaji dan keretapi?" },
@@ -30,4 +31,22 @@ test("live gateway direct branch never invokes backend fetch", async () => {
     assert.equal(status,200);
     assert.equal(payload.search_performed,false);
   } finally {globalThis.fetch=oldFetch;}
+});
+
+test('provided context reaches backend even when question matches a direct starter', async () => {
+  const oldFetch=globalThis.fetch, oldUrl=process.env.RAG_BACKEND_URL, oldToken=process.env.GATEWAY_TOKEN;
+  process.env.RAG_BACKEND_URL='https://backend.example';process.env.GATEWAY_TOKEN='test-only';
+  let payload;
+  globalThis.fetch=async (_url, options) => {
+    const body=JSON.parse(options.body);
+    assert.equal(body.context,'Tanda soal menandakan ayat tanya.');
+    return {ok:true,status:200,json:async()=>({answer:'Menurut petikan, tanda soal menandakan ayat tanya.',retrieval_source:'user_passage',intent:'READING_COMPREHENSION'})};
+  };
+  try {
+    await handler({method:'POST',headers:{'x-forwarded-for':'context-forward-test'},body:{question:'Apakah fungsi tanda soal?',context:'Tanda soal menandakan ayat tanya.'}}, {status(n){assert.equal(n,200);return this;},json(x){payload=x;return this;}});
+    assert.equal(payload.answer_mode,'reading');assert.equal(payload.search_performed,false);
+  } finally {
+    globalThis.fetch=oldFetch;
+    for (const [key,value] of [['RAG_BACKEND_URL',oldUrl],['GATEWAY_TOKEN',oldToken]]) {if(value===undefined) delete process.env[key];else process.env[key]=value;}
+  }
 });

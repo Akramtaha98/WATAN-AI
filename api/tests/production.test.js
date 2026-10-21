@@ -33,3 +33,11 @@ test('image answers are labelled as image analysis without claiming web search',
   assert.equal(result.model,'watan-vision');
   assert.deepEqual(result.sources,[]);
 });
+
+test('provided passages are labelled as reading without claiming DBP or web retrieval', () => {
+  const result=mapBackend({answer:'Kad pelajar.',intent:'READING_COMPREHENSION',retrieval_source:'user_passage',model_used:'warisan3'},'Question',{});
+  assert.equal(result.answer_mode,'reading');
+  assert.equal(result.search_performed,false);
+  assert.equal(result.provider,'user-provided-context');
+  assert.deepEqual(result.sources,[]);
+});
