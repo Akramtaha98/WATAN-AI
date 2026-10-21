@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>WATAN AI</title>
+  <defs>
+    <linearGradient id="tile" x1="8" y1="4" x2="58" y2="64" gradientUnits="userSpaceOnUse"><stop stop-color="#285D4E"/><stop offset="1" stop-color="#102D28"/></linearGradient>
+    <linearGradient id="letter" x1="14" y1="20" x2="48" y2="49" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF0C3"/><stop offset="1" stop-color="#D5AE65"/></linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#tile)"/>
+  <rect x="1" y="1" width="62" height="62" rx="15" stroke="#B0D8C2" stroke-opacity=".2" stroke-width="2"/>
+  <path d="M13 21 22 46 32 27 42 46 51 21" stroke="url(#letter)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="m49 8 1.8 4.2L55 14l-4.2 1.8L49 20l-1.8-4.2L43 14l4.2-1.8Z" fill="#F0A898"/>
+</svg>

@@ -172,3 +172,6 @@ button:focus-visible,textarea:focus-visible,input:focus-visible { outline:2px so
 .text-translation > p { font-size:12px; color:var(--ink-soft); }
 
 .feedback-correction label { display:block; margin:12px 0 6px; color:var(--ink-soft); font-size:12px; }
+
+.brand-mark { overflow:hidden; border:0; }
+.brand-mark img { display:block; width:100%; height:100%; object-fit:contain; }

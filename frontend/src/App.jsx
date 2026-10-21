@@ -44,7 +44,7 @@ const MAX_QUESTION_LENGTH = 2000;
 function Brand() {
   return (
     <div className="brand" aria-label="WATAN AI">
-      <div className="brand-mark"><BookMarked size={21} strokeWidth={1.8} /></div>
+      <div className="brand-mark"><img src="/watan-icon.svg" width="37" height="37" alt="" /></div>
       <div>
         <div className="brand-name">WATAN<span className="brand-ai">AI</span></div>
         <div className="brand-caption">Pembantu Bahasa Melayu</div>

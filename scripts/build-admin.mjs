@@ -8,7 +8,7 @@ const css=await postcss([tailwind({base:new URL('admin/',root).pathname,optimize
 const js=await build({entryPoints:[new URL('admin/app.js',root).pathname],bundle:true,minify:true,write:false,format:'iife',target:'es2022'});
 const script=js.outputFiles[0].text.replace(/<\/script/gi,'<\\/script');
 const hash=createHash('sha256').update(script).digest('base64');
-const csp=`default-src 'none'; script-src 'sha256-${hash}'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; object-src 'none'`;
+const csp=`default-src 'none'; script-src 'sha256-${hash}'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'`;
 const html=(await readFile(new URL('admin/index.html',root),'utf8')).replace('<!--CSP-->',`<meta http-equiv="Content-Security-Policy" content="${csp}">`).replace('/*STYLES*/',()=>css.css).replace('/*SCRIPT*/',()=>script);
 await mkdir(new URL('frontend/public/',root),{recursive:true});
 await writeFile(new URL('frontend/public/admin.html',root),html);
