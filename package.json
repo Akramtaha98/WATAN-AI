@@ -4,10 +4,19 @@
   "version": "3.0.0",
   "type": "module",
   "scripts": {
-    "build": "npm --prefix frontend ci && npm --prefix frontend run build",
+    "build": "npm --prefix frontend ci && npm run build:admin && npm --prefix frontend run build",
     "evaluate:live": "node scripts/evaluate-live.mjs",
     "test:api": "node --test api/tests/*.test.js",
-    "verify": "npm run test:api && npm --prefix frontend run verify",
-    "verify:repository": "node scripts/verify-repository.mjs"
+    "verify": "npm run test:api && npm run test:admin && npm run build:admin && npm --prefix frontend run verify",
+    "verify:repository": "node scripts/verify-repository.mjs",
+    "build:admin": "node scripts/build-admin.mjs",
+    "test:admin": "node --test tests/admin/*.test.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.14",
+    "@tailwindcss/postcss": "^4.3.3",
+    "esbuild": "^0.25.12",
+    "lucide": "^0.468.0",
+    "tailwindcss": "^4.3.3"
   }
 }

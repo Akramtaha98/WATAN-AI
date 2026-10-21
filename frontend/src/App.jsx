@@ -217,7 +217,7 @@ function SourceList({ sources }) {
   );
 }
 
-function Feedback({ message }) {
+function Feedback({ message, commentsReady = false }) {
   const [pair, setPair] = useState(null);
   const [comparing, setComparing] = useState(false);
   const [choice, setChoice] = useState(null);
@@ -228,6 +228,7 @@ function Feedback({ message }) {
   const [copyError, setCopyError] = useState(false);
   const [showCorrection, setShowCorrection] = useState(false);
   const [correction, setCorrection] = useState("");
+  const [userComment, setUserComment] = useState("");
   const [feedbackNote, setFeedbackNote] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -244,6 +245,7 @@ function Feedback({ message }) {
         question_type: message.meta?.questionType,
         thinking_mode: message.meta?.thinkingMode,
         correction: correctedAnswer,
+        user_comment: userComment,
       });
       rememberFeedback({
         messageId: message.id,
@@ -266,6 +268,7 @@ function Feedback({ message }) {
 
   function rate(value) {
     if (rating || saving) return;
+    if (value === "unhelpful" && commentsReady) { setShowCorrection(true); return; }
     saveRating(value);
   }
 
@@ -343,9 +346,14 @@ function Feedback({ message }) {
       {pairNote && <p role="status">{pairNote}</p>}
       {showCorrection && (
         <div className="feedback-correction">
-          <strong>Apa jawapan yang lebih tepat?</strong>
-          <p>Pembetulan dihantar untuk semakan. Maklum balas tidak mengubah model secara automatik.</p>
-          <textarea
+          <strong>Bantu kami memperbaik jawapan ini</strong>
+          <p>Komen dan pembetulan adalah pilihan. Maklum balas dihantar untuk semakan manusia.</p>
+          <label htmlFor={`feedback-comment-${message.id}`}>Apakah yang tidak tepat? (Pilihan)</label>
+          <textarea id={`feedback-comment-${message.id}`} value={userComment}
+            onChange={(event) => setUserComment(event.target.value.slice(0, 4000))}
+            placeholder="Terangkan kesilapan atau maklumat yang tertinggal…" rows={2} />
+          <label htmlFor={`feedback-correction-${message.id}`}>Cadangan jawapan yang betul (Pilihan)</label>
+          <textarea id={`feedback-correction-${message.id}`}
             value={correction}
             onChange={(event) => setCorrection(event.target.value.slice(0, 2000))}
             placeholder="Tulis pembetulan atau terangkan kesilapan…"
@@ -354,8 +362,8 @@ function Feedback({ message }) {
           />
           <div>
             <button className="feedback-cancel" onClick={() => setShowCorrection(false)}>Batal</button>
-            <button className="feedback-save" onClick={() => saveRating("unhelpful", correction)} disabled={correction.trim().length < 3 || saving}>
-              {saving ? "Menyimpan…" : "Simpan pembetulan"}
+            <button className="feedback-save" onClick={() => saveRating("unhelpful", correction)} disabled={saving}>
+              {saving ? "Saving feedback…" : "Hantar maklum balas"}
             </button>
           </div>
         </div>
@@ -384,7 +392,7 @@ function SuppliedTextTranslation({ text }) {
   </section>;
 }
 
-function Message({ message, translationReady = false }) {
+function Message({ message, translationReady = false, feedbackCommentsReady = false }) {
   const assistant = message.role === "assistant";
   const quality = message.meta?.qualityBreakdown;
   const qualityTitle = quality
@@ -421,7 +429,7 @@ function Message({ message, translationReady = false }) {
             </div>
             {message.meta.answerMode !== "direct" && <SourceList sources={message.meta.sources} />}
             {translationReady && message.meta.retrievalMethod !== "user_text" && !message.meta.insufficientContext && <SuppliedTextTranslation text={message.content} />}
-            <Feedback message={message} />
+            <Feedback message={message} commentsReady={feedbackCommentsReady} />
           </>
         )}
       </div>
@@ -728,7 +736,7 @@ export default function App() {
             <Welcome onSelect={(prompt) => submitQuestion(prompt)} demo={health?.mode === "vercel-demo"} />
           ) : (
             <div className="message-list">
-              {messages.map((message) => <Message key={message.id} message={message} translationReady={Boolean(health?.capabilities?.translation)} />)}
+              {messages.map((message) => <Message key={message.id} message={message} translationReady={Boolean(health?.capabilities?.translation)} feedbackCommentsReady={health?.capabilities?.feedback_comments === true} />)}
               {loading && pendingSessionId === chatState.activeSessionId && <><ThinkingMessage started={requestStarted} />{streamText && <Message message={{role:"assistant",content:streamText}} />}</>}
               {error?.sessionId === chatState.activeSessionId && (
                 <div className="error-card" role="alert">

@@ -170,3 +170,5 @@ button:focus-visible,textarea:focus-visible,input:focus-visible { outline:2px so
 .text-translation > button:disabled { opacity:.65; cursor:default; }
 .text-translation > div { margin-top:12px; padding:14px 18px; border:1px solid var(--line); border-radius:12px; background:var(--mint); }
 .text-translation > p { font-size:12px; color:var(--ink-soft); }
+
+.feedback-correction label { display:block; margin:12px 0 6px; color:var(--ink-soft); font-size:12px; }

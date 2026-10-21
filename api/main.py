@@ -97,6 +97,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, model_validator
 
 from api.grounding import reviewed_rules, dbp_url, VERIFY_SYSTEM, REPAIR_SYSTEM
+from api.verified_feedback import lookup_verified_correction
 from api.exam_status import exam_summary
 from api.provided_context import passage_task, answer_passage
 from api.output_policy import request_rejection, present_answer, clean_body, is_malay, TRANSLATION_DISABLED
@@ -1667,6 +1668,7 @@ class FeedbackRequest(BaseModel):
     answer: str = Field(default="", max_length=12000)
     rating: str = Field(pattern="^(helpful|unhelpful)$")
     correction: str = Field(default="", max_length=2000)
+    user_comment: str = Field(default="", max_length=4000)
 
 
 class PreferenceVote(BaseModel):
@@ -2307,6 +2309,15 @@ class RagService:
                                 response_time_ms=round((time.perf_counter() - t0) * 1000, 1))
         if entity_question != q:
             q = resolved_q = entity_question
+        # Administrator-verified exact-query patches precede stale caches. Never
+        # override supplied passages, image tasks, or dependent conversation turns.
+        if not req.history and not req.context and not req.image:
+            patch = lookup_verified_correction(q)
+            if patch:
+                return ChatResponse(answer=clean_body(patch["corrected_response"]), intent="verified_correction",
+                    model_used="human-verified", retrieval_source="approved_feedback", insufficient_context=False,
+                    contexts=[], conversation_id=req.conversation_id, reasoning_mode=req.reasoning_mode,
+                    response_time_ms=round((time.perf_counter()-t0)*1000, 1))
         if re.search(r"\bjawi\b", q, re.I):
             return ChatResponse(answer="Penukaran Jawi belum disokong dengan pengesahan yang mencukupi. Sila rujuk ejaan Jawi dalam PRPM DBP.",
                 intent="unsupported", model_used="none", retrieval_source="none", insufficient_context=True,
@@ -2601,7 +2612,7 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
                 "prompt_version": PROMPT_VERSION, "release_build": RELEASE_BUILD, "vllm": vllm_ok, "models": models,
                 "model": s.dbp_model, "collection": s.dbp_collection,
                 "records": svc.dbp_dense.count() if svc.dbp_dense else 0,
-                "capabilities": {"translation": True, "text_processing": True, "jawi": False, "feedback": True,
+                "capabilities": {"translation": True, "text_processing": True, "jawi": False, "feedback": True, "feedback_comments": True,
                                  "vision": await app.state.vision.ready(), "image_max_bytes": 2_000_000},
                 "dbp_model_loaded": s.dbp_model in models,
                 "retrieval": {"rules": len(svc.rules.rows), "kg_triples": len(svc.kg.rows),
