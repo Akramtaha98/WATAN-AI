@@ -158,3 +158,29 @@ class SourceReader:
         if not result:return None
         title,final,text=result
         return {'title':title[:200],'url':final,'snippet':relevant_excerpt(text,query),'reference_type':'public_source_excerpt'}
+
+    async def discover_bernama_title(self,title: str) -> list[dict[str,str]]:
+        """Resolve a quoted title through the publisher's public search form."""
+        from urllib.parse import urlencode
+        url='https://www.bernama.com/bm/carian.php?'+urlencode({'terms':title,'submit':'cari'})
+        def discover():
+            if not self.workers.acquire(blocking=False):return []
+            try:
+                if not self._allowed(url):return []
+                status,headers,data=self.requester(url)
+                if status!=200 or 'html' not in headers.get('content-type',''):return []
+                soup=BeautifulSoup(data,'html.parser');words=set(re.findall(r'[^\W_]+',title.casefold()))
+                rows={}
+                from api.source_policy import matches_publisher
+                for link in soup.select('a[href]'):
+                    target=urljoin(url,link['href']);label=link.get_text(' ',strip=True)
+                    tokens=set(re.findall(r'[^\W_]+',label.casefold()))
+                    if (allowed_url(target) and matches_publisher(target,['bernama.com'])
+                            and urlsplit(target).path.startswith('/bm/') and 'news.php' in urlsplit(target).path
+                            and words and len(words & tokens)/len(words)>=0.8):
+                        rows[target]={'title':label[:200],'url':target,'snippet':label}
+                return list(rows.values())[:2]
+            finally:self.workers.release()
+        async with self.limit:
+            try:return await asyncio.wait_for(asyncio.to_thread(discover),timeout=8)
+            except Exception:return []

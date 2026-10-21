@@ -16,7 +16,8 @@ export function mapBackend(d, question, body) {
   const languageAnswer = d.retrieval_source === "language_assistance";
   const imageAnswer = d.intent === "IMAGE_UNDERSTANDING" || d.retrieval_source === "user_image";
   const policyAnswer = d.intent === "LANGUAGE_RESTRICTION";
-  const passageAnswer = d.retrieval_source === "user_passage";
+  const textAnswer = d.retrieval_source === "user_text";
+  const passageAnswer = d.retrieval_source === "user_passage" || textAnswer;
   const raw = Array.isArray(d.sources) && d.sources.length ? d.sources : (d.contexts || []);
   const sources = raw.map((x, i) => {
     const excerpt = String(x.excerpt ?? x.snippet ?? "").slice(0, 1200);
@@ -40,7 +41,7 @@ export function mapBackend(d, question, body) {
     question,
     conversation_id: d.conversation_id || (CONV_ID_RE.test(String(body?.conversation_id || "")) ? body.conversation_id : null),
     model: d.model || d.model_used || "",
-    provider: generalAnswer ? "model-general-assistance" : limitedAnswer ? "source-verification-unavailable" : passageAnswer ? "user-provided-context" : languageAnswer ? "model-language-assistance" : "warisan-rag",
+    provider: textAnswer ? "isolated-text-processing" : generalAnswer ? "model-general-assistance" : limitedAnswer ? "source-verification-unavailable" : passageAnswer ? "user-provided-context" : languageAnswer ? (String(d.model || d.model_used || "").startsWith("reviewed-") ? "reviewed-language-rules" : "model-language-assistance") : "warisan-rag",
     retrieval_method: d.retrieval_method || d.retrieval_source || "",
     cached: Boolean(d.cached),
     cache_similarity: typeof d.cache_similarity === "number" ? d.cache_similarity : null,
@@ -121,6 +122,9 @@ export default async function handler(request, response) {
     if (direct) return delivery.success(direct);
     const rag = await callRagBackend(request.body, ip);
     if (rag.result) return delivery.success(rag.result);
+    if (/^\s*(?:terjemah(?:kan)?|translate|betulkan|sunting|parafrasa(?:kan)?|tulis\s+semula|susun\s+semula|rewrite|rephrase)\b/i.test(String(request.body?.question || ""))) {
+      throw Object.assign(new Error("Verified text processing is unavailable. Please retry when the backend is ready."), {statusCode:503});
+    }
     if (rag.configured && process.env.ALLOW_DEMO_FALLBACK !== "1") {
       // Never silently answer from the synthetic demo dataset when the real backend is configured but down.
       return delivery.error(503, "Perkhidmatan Warisan sedang tidak tersedia. Sila cuba lagi sebentar.");

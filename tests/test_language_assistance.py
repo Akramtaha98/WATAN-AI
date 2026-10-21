@@ -48,7 +48,7 @@ def test_surface_exercise_discloses_typo_and_answers_every_part():
     from api.language_assistance import prepare_language_question, reviewed_surface_choices
     q='Pilih ayat yang betul. 1.Mengelap kipas para bilah atau di bilah. 2. Menampal gambar pada dinding atau di dinding. 3. Menulis pada papan putih atau di papan putih.'
     fixed,notice=prepare_language_question(q)
-    assert 'kesilapan taip' in notice and 'pada bilah' in fixed
-    result=reviewed_surface_choices(fixed,'Ayat yang gramatis ialah menulis pada papan putih.')
-    assert result and all(w in result for w in ('1.','2.','3.','pada dinding','pada papan putih','Mengelap bilah kipas'))
+    assert fixed==q and 'kabur' in notice and 'para bilah' in fixed
+    result=reviewed_surface_choices(fixed,'Ayat yang gramatis ialah menulis pada papan putih. Menampal boleh bermaksud merekatkan sesuatu pada sesuatu.')
+    assert result and all(w in result for w in ('1.','2.','3.','pada dinding','pada papan putih','kabur'))
     assert reviewed_surface_choices(fixed,'') is None

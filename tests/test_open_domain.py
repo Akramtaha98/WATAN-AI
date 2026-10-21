@@ -32,9 +32,9 @@ def test_semantic_paraphrase_passes_without_lexical_copy_and_proof_binds_every_i
  json.dumps({'answer':'Ada 24 manuskrip.','support':[{'id':'wrong','quotes':['Pusat itu menyimpan 24 manuskrip.']}]}),
 ])
 def test_false_numbers_quotes_and_source_ids_are_rejected_before_review(payload):
-    model=Model([payload])
+    model=Model([payload,payload])
     with pytest.raises(ValueError):asyncio.run(synthesize('Jumlah manuskrip?',CONTEXT,model,'m'))
-    assert len(model.calls)==1
+    assert len(model.calls)==(2 if '999' in payload else 1)
 
 
 def test_semantic_checker_rejection_and_unsupported_archive_questions_are_not_authorized():
@@ -211,3 +211,161 @@ def test_range_endpoints_allow_equivalent_malay_wording_but_not_a_new_year():
     assert not numbers('Tempoh 2026 hingga 2031.')<=numbers('Pelan bagi 2026-2030.')
     assert numbers('Sebanyak 75,042 judul.')==numbers('75042 judul.')
     assert numbers('Kadar 1.5 peratus.')!=numbers('Kadar 15 peratus.')
+
+
+def test_semantic_model_window_is_checked_before_generation():
+    model=Model([synthesis()])
+    model.prompt_budget=AsyncMock(return_value=(8000,8192,768))
+    with pytest.raises(ValueError,match='token window'):
+        asyncio.run(synthesize('Jumlah manuskrip?',CONTEXT,model,'m'))
+    assert not model.calls
+
+
+def test_semantic_proofs_use_only_budgeted_excerpts_and_check_both_calls():
+    model=Model([synthesis(),'{"supported":true}'])
+    model.prompt_budget=AsyncMock(return_value=(200,8192,768))
+    result=asyncio.run(synthesize('Jumlah manuskrip?',CONTEXT,model,'m'))
+    assert result and model.prompt_budget.await_count==2
+    assert result[2][0]['reference_type']=='semantic_source_excerpt'
+
+
+def test_vllm_budget_uses_actual_tokenizer_and_preserves_server_auth():
+    import httpx
+    from api.main import VLLMClient
+    async def run():
+        client=VLLMClient(Settings(vllm_api_key='test-only'))
+        await client.http.aclose()
+        def handler(request):
+            assert request.url.path=='/tokenize'
+            assert request.headers['Authorization']=='Bearer test-only'
+            return httpx.Response(200,json={'count':1200,'max_model_len':8192})
+        client.http=httpx.AsyncClient(base_url='http://local/v1',headers={'Authorization':'Bearer test-only'},transport=httpx.MockTransport(handler))
+        assert await client.prompt_budget('m',[{'role':'user','content':'Soalan'}])==(1200,8192,768)
+        await client.aclose()
+    asyncio.run(run())
+
+
+def test_publisher_title_discovery_preserves_punctuation_and_rejects_lookalikes():
+    from urllib.parse import parse_qs,urlsplit
+    title='Pusat Ilmu Digital, Akses Masyarakat'
+    def network(url):
+        if url.endswith('/robots.txt'):return 404,{},b''
+        assert parse_qs(urlsplit(url).query)['terms']==[title]
+        page='<a href="/bm/am/news.php?id=42">'+title+'</a><a href="https://notbernama.com/bm/am/news.php?id=43">'+title+'</a>'
+        return 200,{'content-type':'text/html'},page.encode()
+    found=asyncio.run(SourceReader(network).discover_bernama_title(title))
+    assert len(found)==1 and found[0]['url']=='https://www.bernama.com/bm/am/news.php?id=42'
+
+
+def test_tokenizer_outage_is_a_controlled_llm_failure():
+    import httpx
+    from api.main import VLLMClient,LLMError
+    async def run():
+        c=VLLMClient(Settings());await c.http.aclose()
+        c.http=httpx.AsyncClient(base_url='http://local/v1',transport=httpx.MockTransport(lambda r:httpx.Response(503)))
+        with pytest.raises(LLMError,match='Tokenizer budget unavailable'):
+            await c.prompt_budget('m',[{'role':'user','content':'Soalan'}])
+        await c.aclose()
+    asyncio.run(run())
+
+
+def test_comparative_retrieval_preserves_both_explicit_institutions():
+    from api.source_policy import comparison_subjects
+    q='Bezakan fungsi Dewan Bahasa dan Pustaka dengan Perpustakaan Negara Malaysia. Jangan menyamakan kedua-duanya.'
+    assert comparison_subjects(q)==['fungsi Dewan Bahasa dan Pustaka','fungsi Perpustakaan Negara Malaysia']
+    assert not comparison_subjects("Bezakan 'ialah' dengan 'adalah'.")
+
+
+def test_structured_decoding_is_requested_only_by_server_json_path():
+    import httpx
+    from api.main import VLLMClient
+    async def run():
+        client=VLLMClient(Settings());await client.http.aclose()
+        def handler(request):
+            payload=json.loads(request.content)
+            assert payload['response_format']=={'type':'json_object'}
+            assert payload['chat_template_kwargs']['enable_thinking'] is False
+            return httpx.Response(200,json={'choices':[{'finish_reason':'stop','message':{'content':'{"supported":true}'}}]})
+        client.http=httpx.AsyncClient(base_url='http://local/v1',transport=httpx.MockTransport(handler))
+        answer,used=await client.chat_json(['m'],[{'role':'user','content':'Semak'}])
+        assert json.loads(answer)=={'supported':True} and used=='m'
+        await client.aclose()
+    asyncio.run(run())
+
+
+def test_unit_ids_resolve_to_exact_server_text_without_generated_quotation_marks():
+    raw=json.dumps({'answer':'Jumlah manuskrip ialah 24.','support':[{'id':'source-a','unit_ids':['u1']}],'missing':False})
+    result=asyncio.run(synthesize('Jumlah manuskrip?',CONTEXT,Model([raw,'{"supported":true}']),'m'))
+    assert result and result[3].support[0][1]==('Pusat itu menyimpan 24 manuskrip.',)
+    bad=json.dumps({'answer':'Jumlah manuskrip ialah 24.','support':[{'id':'source-a','unit_ids':['u999']}],'missing':False})
+    model=Model([bad])
+    with pytest.raises(ValueError,match='unit IDs'):asyncio.run(synthesize('Jumlah?',CONTEXT,model,'m'))
+    assert len(model.calls)==1
+
+
+def test_high_similarity_does_not_block_live_search_after_task_evidence_fails():
+    from api.main import Hit
+    svc=service()
+    svc._retrieve_general=AsyncMock(return_value=([Hit('x','Bahan berkaitan tetapi tidak lengkap.','hybrid',.99,'Bahan','https://ms.wikipedia.org/wiki/Bahan')],'hybrid',.99))
+    svc._semantic_answer=AsyncMock(return_value=None)
+    live=Generated('Jawapan daripada sumber lengkap.','m','live_web_semantic',[],cacheable=False)
+    svc._web_fallback=AsyncMock(return_value=live)
+    result=asyncio.run(svc._generate(Intent.GENERAL_KNOW_FLOW,'Bandingkan peranan dua institusi.',None,None))
+    assert result is live and svc._web_fallback.await_count==1 and not svc.llm.calls
+
+
+def test_semantic_schema_limits_unit_selection_before_decoding():
+    class Structured(Model):
+        def __init__(self):super().__init__();self.schemas=[]
+        async def chat_json(self,models,messages,*,schema=None):
+            self.schemas.append(schema)
+            if schema is not None:
+                return json.dumps({'answer':'Jumlah manuskrip ialah 24.','missing':False,'support':[{'id':'source-a','unit_ids':['u1']}]}),'m'
+            return '{"supported":true}','m'
+    model=Structured();assert asyncio.run(synthesize('Jumlah manuskrip?',CONTEXT,model,'m'))
+    schema=model.schemas[0]
+    assert schema['properties']['support']['items']['properties']['unit_ids']['maxItems']==8
+    assert schema['properties']['support']['items']['properties']['id']['enum']==['source-a']
+
+
+def test_unsupported_number_gets_one_constrained_repair_then_full_review():
+    model=Model([synthesis('Pusat menyimpan 24 manuskrip sejak 1988.'),synthesis(),'{"supported":true}'])
+    result=asyncio.run(synthesize('Berapakah manuskrip?',CONTEXT,model,'m'))
+    assert result and result[0]=='Jumlah manuskrip yang disimpan ialah 24.'
+    assert proof_valid('Berapakah manuskrip?',result[0],result[2],result[3])
+    assert len(model.calls)==3 and 'validation_notice' in json.loads(model.calls[1][1]['content'])
+    assert '1988' not in model.calls[2][1]['content']
+
+
+def test_repair_can_abstain_and_never_bypasses_semantic_review():
+    bad=synthesis('Jumlahnya 999.')
+    assert asyncio.run(synthesize('Jumlah?',CONTEXT,Model([bad,'{"missing":true}']),'m')) is None
+    assert asyncio.run(synthesize('Jumlah?',CONTEXT,Model([bad,synthesis(),'{"supported":false}']),'m')) is None
+    with pytest.raises(ValueError,match='numeric'):
+        asyncio.run(synthesize('Jumlah?',CONTEXT,Model([bad,bad]),'m'))
+
+
+def test_numeric_repair_recovers_only_actual_omitted_evidence_within_budget():
+    from api.semantic_evidence import compact_evidence
+    text='\n'.join(['Topik pusat manuskrip dan pameran. '+('Bahan manuskrip. '*12)]*18+['Pusat dibuka pada 12 Mei 1988.'])
+    assert '1988' not in compact_evidence(text,'Topik pusat manuskrip',1200,frozenset())
+    focused=compact_evidence(text,'Topik pusat manuskrip',1200,frozenset({'1988'}))
+    assert 'Pusat dibuka pada 12 Mei 1988.' in focused and len(focused)<=1200
+    absent=compact_evidence(text,'Topik pusat manuskrip',1200,frozenset({'2099'}))
+    assert '2099' not in absent
+
+
+def test_evidence_repair_is_still_bound_to_selected_source_and_semantic_review():
+    rows=[{**CONTEXT[0],'snippet':'Topik manuskrip.\nPusat dibuka pada 12 Mei 1988.'}]
+    raw=synthesis('Pusat dibuka pada 12 Mei 1988.',['Pusat dibuka pada 12 Mei 1988.'])
+    result=asyncio.run(synthesize('Bilakah pusat dibuka?',rows,Model([raw,'{"supported":true}']),'m'))
+    assert result and proof_valid('Bilakah pusat dibuka?',result[0],result[2],result[3])
+    assert not proof_valid('Bilakah pusat dibuka?',result[0].replace('1988','2099'),result[2],result[3])
+
+
+@pytest.mark.parametrize('suffix',[' Sumber: source-a.','\nRujukan: source-a'])
+def test_internal_source_labels_do_not_leak_into_answer_body(suffix):
+    model=Model([synthesis('Jumlah manuskrip yang disimpan ialah 24.'+suffix),'{"supported":true}'])
+    result=asyncio.run(synthesize('Jumlah manuskrip?',CONTEXT,model,'m'))
+    assert result and result[0]=='Jumlah manuskrip yang disimpan ialah 24.'
+    assert result[2][0]['id']=='source-a' and proof_valid('Jumlah manuskrip?',result[0],result[2],result[3])

@@ -85,7 +85,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Optional, Literal
 
 import collections
 import hmac
@@ -101,7 +101,7 @@ from api.exam_status import exam_summary
 from api.provided_context import passage_task, answer_passage
 from api.output_policy import request_rejection, present_answer, clean_body, is_malay, TRANSLATION_DISABLED
 from api.correction import correction_sentence, correct_sentence
-from api.source_policy import attributed_source_query, publisher_domains, matches_publisher, retrieval_subject, search_terms
+from api.source_policy import attributed_source_query, publisher_domains, matches_publisher, retrieval_subject, search_terms, requested_title, comparison_subjects
 from api.language_assistance import eligible_language_assistance, reviewed_language_note, prepare_language_question, reviewed_surface_choices, LANGUAGE_ASSISTANCE_SYSTEM, LANGUAGE_REVIEW_SYSTEM
 from api.response_guards import (ENTITY_GUARD, InvalidResponse, clean_and_validate_response,
                                  resolve_service_reference, clarification_for)
@@ -117,6 +117,8 @@ from api.intent_reranker import rerank_contexts, passport_documents_query, fetch
 from api.semantic_evidence import synthesize, proof_valid, SemanticProof
 from api.general_assistance import semantic_allowed, answer_general, limitation
 from api.source_reader import SourceReader
+from api.malay_style import polish_educational_answer
+from api.text_processing import TextTask, TextProcessingError, text_task, transform_text
 VERIFY_SYSTEM += COMPLETENESS_VERIFIER_SUFFIX
 REPAIR_SYSTEM += RAG_SYSTEM_PROMPT
 VERIFY_SYSTEM += ENTITY_GUARD + '\nFor unspecified or mismatched entities return {"supported":false,"source_ids":[]}.\n'
@@ -130,8 +132,8 @@ NOT_FOUND = "Berdasarkan rujukan DBP yang sedia ada, tiada maklumat khusus menge
 # ════════════════════════════════════════════════════════════════════════════
 # 1. Settings
 # ════════════════════════════════════════════════════════════════════════════
-RELEASE_BUILD = "2026-10-21.open-domain-6"
-PROMPT_VERSION = "2026-10-21.malay-v16"     # bump whenever a prompt, router rule or post-processing step changes answers
+RELEASE_BUILD = "2026-10-22.text-processing-3"
+PROMPT_VERSION = "2026-10-22.text-v3"     # bump whenever a prompt, router rule or post-processing step changes answers
 
 
 @dataclass(frozen=True)
@@ -1369,13 +1371,30 @@ class VLLMClient:
         r.raise_for_status()
         return [m["id"] for m in r.json().get("data", [])]
 
-    async def _chat_once(self, model: str, messages: list[dict], thinking: Optional[bool]) -> str:
+    async def prompt_budget(self, model: str, messages: list[dict]) -> tuple[int, int, int]:
+        """Count the actual chat template before sending bounded evidence prompts."""
+        try:
+            response = await self.http.post(self.http.base_url.copy_with(path='/tokenize'),
+                json={'model': model, 'messages': messages, 'add_generation_prompt': True,
+                      'chat_template_kwargs': {'enable_thinking': False}}, timeout=5.0)
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise LLMError('Tokenizer budget unavailable') from exc
+        data = response.json()
+        count, window = data.get('count'), data.get('max_model_len')
+        if any(not isinstance(v, int) or isinstance(v, bool) or v < 0 for v in (count, window)) or window < 1:
+            raise ValueError('Invalid model tokenizer budget')
+        return count, window, self.s.max_tokens
+
+    async def _chat_once(self, model: str, messages: list[dict], thinking: Optional[bool], *, json_mode: bool = False, json_schema: Optional[dict] = None, max_tokens: Optional[int] = None) -> str:
         s = self.s
         payload: dict[str, Any] = {
-            "model": model, "messages": messages, "max_tokens": s.max_tokens,
+            "model": model, "messages": messages, "max_tokens": max_tokens or s.max_tokens,
             "temperature": s.temperature, "top_p": s.top_p,
             "repetition_penalty": s.rag_rep_penalty,
         }
+        if json_mode:
+            payload['response_format'] = ({'type': 'json_schema', 'json_schema': {'name': 'watan_answer', 'schema': json_schema, 'strict': True}} if json_schema is not None else {'type': 'json_object'})
         if thinking is not None:                          # None = keep the model's trained behaviour
             payload["chat_template_kwargs"] = {"enable_thinking": thinking}
         last: Exception | None = None
@@ -1400,6 +1419,23 @@ class VLLMClient:
                     break
                 await asyncio.sleep(0.3 * (attempt + 1))
         raise LLMError(f"{model}: {last}")
+
+    async def transform_json(self, model: str, messages: list[dict], *, schema: dict) -> tuple[str, str]:
+        """A larger bounded completion for source text, never a larger model window."""
+        count, window, _ = await self.prompt_budget(model, messages)
+        if count + 2048 > window:
+            raise LLMError("Source text does not fit the model context budget")
+        return await self._chat_once(model, messages, False, json_mode=True, json_schema=schema, max_tokens=2048), model
+
+    async def chat_json(self, models: list[str], messages: list[dict], *, schema: Optional[dict] = None) -> tuple[str, str]:
+        """Constrain JSON escaping/structure at decoding, never repair factual content."""
+        errors = []
+        for model in models:
+            try:
+                return await self._chat_once(model, messages, False, json_mode=True, json_schema=schema), model
+            except LLMError as exc:
+                errors.append(str(exc))
+        raise LLMError('; '.join(errors))
 
     async def chat(self, models: list[str], messages: list[dict], thinking: Optional[bool]) -> tuple[str, str]:
         """Try each model in order; return (answer, model_that_answered)."""
@@ -1621,7 +1657,8 @@ class ChatResponse(BaseModel):
 
 
 class TranslationRequest(BaseModel):
-    text: str = Field(min_length=2, max_length=4000)
+    text: str = Field(min_length=1, max_length=4000)
+    target_language: Literal['ms','en','ar'] = 'en'
 
 
 class FeedbackRequest(BaseModel):
@@ -1916,12 +1953,28 @@ class RagService:
         named_source = publisher_domains(q)
         doms = (list(dict.fromkeys([d.strip() for d in s.web_dbp_domains.split(",") if d.strip()] + ["jendeladbp.my"])) if dbp_flow
                 else ["gov.my", "ukm.my"] if administrative else named_source or ["gov.my", "ms.wikipedia.org"])
-        if doms:
+        comparisons = comparison_subjects(q) if not dbp_flow and not administrative else []
+        if comparisons:
+            groups = await asyncio.gather(*(self.web.search(subject, doms) for subject in comparisons))
+            results = [group[index] for index in range(max((len(g) for g in groups), default=0))
+                       for group in groups if index < len(group)]
+            results = list({r.url:r for r in results}.values())
+        elif doms:
             results = await self.web.search(search_terms(q), doms)
         if not results and not dbp_flow and not administrative and not named_source:
             results = await self.web.search(search_terms(q))
         if dbp_flow:
             results = [r for r in results if dbp_url(r.url)]
+        title = requested_title(q)
+        if named_source == ['bernama.com'] and title:
+            if not hasattr(self, '_source_reader'):
+                self._source_reader = SourceReader()
+            discovered = await self._source_reader.discover_bernama_title(title)
+            title_words = set(tokenize(title))
+            matching = [r for r in results if title_words and
+                        len(title_words & set(tokenize(r.title))) / len(title_words) >= 0.8]
+            results = [WebResult(d['title'], d['url'], d['snippet']) for d in discovered] + matching
+            results = list({r.url:r for r in results}.values())
         expanded_docs = {}
         if results and semantic_allowed(q):
             if not hasattr(self, '_source_reader'):
@@ -2046,6 +2099,14 @@ class RagService:
                 semantic = await self._semantic_answer(q, contexts, 'retrieved_semantic', max_dense)
                 if semantic:
                     return semantic
+            if semantic_allowed(q):
+                # Similarity is not task completeness: a high-scoring local
+                # passage must not suppress live retrieval after evidence review fails.
+                web_answer = await self._web_fallback(q, dbp_flow=False, max_score=max_dense)
+                if web_answer:
+                    return web_answer
+                return Generated(NOT_FOUND, 'none', 'none', [], cacheable=False,
+                                 insufficient=True, max_score=max_dense)
             insufficient = (not hits) or max_dense < s.general_min_score or year_unsupported(q, hits)  # general gate (+ year check)
             if insufficient:
                 self.stats["general_gate_trips"] += 1
@@ -2178,12 +2239,16 @@ class RagService:
     async def _language_assistance(self, q: str, evidence: str = "") -> Optional[Generated]:
         if not self.s.language_assistance_enabled or not eligible_language_assistance(q):
             return None
+        prepared, typo_notice = prepare_language_question(q)
+        choice = reviewed_surface_choices(prepared, evidence)
+        if choice:
+            return Generated(choice, "reviewed-language-choice-v2", "language_assistance", [], cacheable=False, insufficient=False)
         sentence = correction_sentence(q)
         if sentence:
             corrected = await correct_sentence(q, sentence, evidence, self.llm, self.s.general_model)
             if corrected:
                 return Generated(corrected[0], corrected[1], "language_assistance", [], cacheable=False, insufficient=False)
-            return Generated("Saya belum dapat mengesahkan semua pembetulan ayat ini. Sila pecahkan teks kepada ayat yang lebih pendek untuk semakan lanjut.", "none", "language_assistance", [], cacheable=False, insufficient=False)
+            return Generated("Saya belum dapat mengesahkan semua pembetulan ayat ini. Bahagian yang masih tidak jelas perlu diperincikan; saya tidak akan meneka maksudnya.", "none", "language_assistance", [], cacheable=False, insufficient=True)
         q, typo_notice = prepare_language_question(q)
         note = reviewed_surface_choices(q, evidence) or reviewed_language_note(q, evidence)
         if note:
@@ -2195,7 +2260,7 @@ class RagService:
             data = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip()))
             if data.get("confident") is not True:
                 return None
-            answer = clean_and_validate_response(data.get("answer"))
+            answer = polish_educational_answer(q, clean_and_validate_response(data.get("answer")))
             if answer in (NOT_FOUND, INFORMATION_NOT_SPECIFIED) or re.search(r"https?://|\b(?:edisi|ISBN|halaman|RM\d)", answer, re.I):
                 return None
             checked, _ = await self.llm.chat([self.s.general_model], [
@@ -2205,7 +2270,7 @@ class RagService:
             if review.get("correct") is not True:
                 return None
             if isinstance(review.get("answer"), str):
-                answer = clean_and_validate_response(review["answer"])
+                answer = polish_educational_answer(q, clean_and_validate_response(review["answer"]))
                 if re.search(r"https?://|\b(?:edisi|ISBN|halaman|RM\d)", answer, re.I):
                     return None
             return Generated((typo_notice + "\n\n" if typo_notice else "") + answer, model, "language_assistance", [], cacheable=False, insufficient=False)
@@ -2480,6 +2545,23 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
 
     @app.post("/api/chat", response_model=ChatResponse)
     async def chat(req: ChatRequest):
+        # Explicit supplied-text operations bypass history, caches and retrieval.
+        task = text_task(req.question, req.context)
+        if task and req.image is None:
+            if not task.text.strip():
+                return ChatResponse(answer="Sila berikan teks asal yang ingin diproses.",intent="clarify",model_used="none",retrieval_source="user_text",insufficient_context=True,response_time_ms=0)
+            if len(task.text)>4000:
+                raise HTTPException(status_code=422,detail="Source text is limited to 4,000 characters.")
+            if not task.target_language:
+                return ChatResponse(answer="Sila nyatakan bahasa sasaran bagi terjemahan ini.", intent="clarify", model_used="none", retrieval_source="user_text", insufficient_context=True, response_time_ms=0)
+            try:
+                started=time.perf_counter()
+                answer,model,ambiguous=await asyncio.wait_for(transform_text(task,app.state.svc.llm,s.general_model),s.request_timeout_s)
+                return ChatResponse(answer=answer,intent="TEXT_TRANSFORMATION",model_used=model,retrieval_source="user_text",contexts=[],conversation_id=req.conversation_id,insufficient_context=bool(ambiguous),response_time_ms=round((time.perf_counter()-started)*1000,1))
+            except (TextProcessingError, LLMError):
+                raise HTTPException(status_code=503,detail="The supplied-text transformation could not be verified. Please retry or clarify the ambiguous fragment.")
+            except asyncio.TimeoutError:
+                raise HTTPException(status_code=504,detail="Text processing timed out. Please retry.")
         refusal = request_rejection(req.question, req.context)
         if refusal:
             return ChatResponse(answer=refusal,intent="LANGUAGE_RESTRICTION",model_used="none",retrieval_source="none",response_time_ms=0)
@@ -2519,7 +2601,7 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
                 "prompt_version": PROMPT_VERSION, "release_build": RELEASE_BUILD, "vllm": vllm_ok, "models": models,
                 "model": s.dbp_model, "collection": s.dbp_collection,
                 "records": svc.dbp_dense.count() if svc.dbp_dense else 0,
-                "capabilities": {"translation": False, "jawi": False, "feedback": True,
+                "capabilities": {"translation": True, "text_processing": True, "jawi": False, "feedback": True,
                                  "vision": await app.state.vision.ready(), "image_max_bytes": 2_000_000},
                 "dbp_model_loaded": s.dbp_model in models,
                 "retrieval": {"rules": len(svc.rules.rows), "kg_triples": len(svc.kg.rows),
@@ -2537,7 +2619,13 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
 
     @app.post("/api/translate")
     async def translate(req: TranslationRequest):
-        raise HTTPException(status_code=403, detail=TRANSLATION_DISABLED)
+        try:
+            result,model,ambiguous=await asyncio.wait_for(transform_text(TextTask(req.text,'translate',req.target_language),app.state.svc.llm,s.general_model),s.request_timeout_s)
+            return {"translation":result,"model":model,"target_language":req.target_language,"ambiguous_fragments":ambiguous,"fallback_used":False,"source":"user-provided-text"}
+        except (TextProcessingError,LLMError):
+            raise HTTPException(status_code=503,detail="The source-faithful translation could not be verified.")
+        except asyncio.TimeoutError:
+            raise HTTPException(status_code=504,detail="Translation timed out. Please retry.")
 
     def store_feedback(req):
         path = Path(s.feedback_path)

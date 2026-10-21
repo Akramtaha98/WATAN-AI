@@ -32,7 +32,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { askQuestion, getHealth, sendFeedback, requestPreference, votePreference } from "./lib/api";
+import { askQuestion, getHealth, sendFeedback, requestPreference, votePreference, translateAnswer } from "./lib/api";
 import { loadFeedbackMemory, relevantFeedback, rememberFeedback } from "./lib/feedback-memory";
 import { HISTORY_EVENT_PREFIX, HISTORY_STORAGE_KEY, mergeChatHistory, loadChatHistory, removeConversation, saveChatHistory, updateConversation } from "./lib/history";
 import { applyTheme, resolveTheme, saveTheme } from "./lib/theme";
@@ -56,9 +56,9 @@ function Brand() {
 function StatusPill({ health }) {
   const ready = health?.status === "ready";
   return (
-    <div className={`status-pill ${ready ? "is-ready" : "is-waiting"}`} title={ready ? "Perkhidmatan teks tersedia" : "Sistem sedang disemak"}>
+    <div className={`status-pill ${ready ? "is-ready" : "is-waiting"}`} title={ready ? "Text service is ready" : "Checking service availability"}>
       <span className="status-dot" />
-      <span>{ready ? "Sedia" : "Mod terhad"}</span>
+      <span>{ready ? "Ready" : "Limited service"}</span>
     </div>
   );
 }
@@ -348,7 +348,27 @@ function Feedback({ message }) {
   );
 }
 
-function Message({ message }) {
+function SuppliedTextTranslation({ text }) {
+  const [result, setResult] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function run() {
+    setBusy(true); setError("");
+    try { const response = await translateAnswer(text); setResult(response.text); }
+    catch (failure) { setError(failure.message || "Translation could not be verified."); }
+    finally { setBusy(false); }
+  }
+  return <section className="text-translation">
+    <button onClick={run} disabled={busy || Boolean(result) || text.length > 4000} aria-label="Translate supplied answer to English">
+      <Languages size={15}/>{busy ? "Translating supplied text…" : "Translate to English"}
+    </button>
+    {busy && <p role="status">Checking source faithfulness…</p>}
+    {error && <p role="alert">{error}</p>}
+    {result && <div aria-label="English translation"><AnswerMarkdown>{result}</AnswerMarkdown></div>}
+  </section>;
+}
+
+function Message({ message, translationReady = false }) {
   const assistant = message.role === "assistant";
   const quality = message.meta?.qualityBreakdown;
   const qualityTitle = quality
@@ -366,7 +386,7 @@ function Message({ message }) {
         {assistant && message.meta && (
           <>
             <div className="answer-meta">
-              <span><BookMarked size={14} /> {message.meta.retrievalMethod === "general_assistance" ? "Pengetahuan umum · model" : message.meta.retrievalMethod === "source_unavailable" ? "Pengesahan sumber diperlukan" : message.meta.retrievalMethod === "language_assistance" ? "Analisis bahasa · pengetahuan model" : message.meta.answerMode === "reading" ? "Analisis petikan anda" : message.meta.answerMode === "image" ? "Analisis imej" : message.meta.answerMode === "direct" ? "Tanpa carian" : !message.meta.searchPerformed ? "Makluman" : message.meta.insufficientContext ? "Bukti tidak mencukupi" : "Carian bersumber"}</span>
+              <span><BookMarked size={14} /> {message.meta.retrievalMethod === "user_text" ? "Pemprosesan teks anda" : message.meta.retrievalMethod === "general_assistance" ? "Pengetahuan umum · model" : message.meta.retrievalMethod === "source_unavailable" ? "Pengesahan sumber diperlukan" : message.meta.retrievalMethod === "language_assistance" ? (message.meta.model.startsWith("reviewed-") ? "Semakan bahasa · aturan disemak" : "Analisis bahasa · pengetahuan model") : message.meta.answerMode === "reading" ? "Analisis petikan anda" : message.meta.answerMode === "image" ? "Analisis imej" : message.meta.answerMode === "direct" ? "Tanpa carian" : !message.meta.searchPerformed ? "Makluman" : message.meta.insufficientContext ? "Bukti tidak mencukupi" : "Carian bersumber"}</span>
               <span className={message.meta.fallbackUsed ? "fallback-badge" : message.meta.thinkingMode === "thinking" ? "reasoning-badge" : "direct-badge"}>
                 {message.meta.fallbackUsed ? <Database size={13} /> : message.meta.thinkingMode === "thinking" ? <Sparkles size={13} /> : <Zap size={13} />}
                 {message.meta.answerMode === "reading" ? "Berdasarkan petikan" : message.meta.answerMode === "image" ? "Berdasarkan lampiran" : message.meta.answerMode === "direct" ? "Jawapan langsung" : message.meta.thinkingMode === "thinking" ? "Semakan mendalam" : "Semakan rujukan"}
@@ -384,6 +404,7 @@ function Message({ message }) {
               )}
             </div>
             {message.meta.answerMode !== "direct" && <SourceList sources={message.meta.sources} />}
+            {translationReady && message.meta.retrievalMethod !== "user_text" && !message.meta.insufficientContext && <SuppliedTextTranslation text={message.content} />}
             <Feedback message={message} />
           </>
         )}
@@ -402,7 +423,7 @@ function ThinkingMessage({ started }) {
   }, [started]);
   return <div className="processing-status" role="status">
     <LoaderCircle size={16} className="processing-spinner" />
-    <span>Menganalisis…</span><time aria-hidden="true">{elapsed.toFixed(1)}s</time>
+    <span>Analyzing…</span><time aria-hidden="true">{elapsed.toFixed(1)}s</time>
   </div>;
 }
 
@@ -691,7 +712,7 @@ export default function App() {
             <Welcome onSelect={(prompt) => submitQuestion(prompt)} demo={health?.mode === "vercel-demo"} />
           ) : (
             <div className="message-list">
-              {messages.map((message) => <Message key={message.id} message={message} />)}
+              {messages.map((message) => <Message key={message.id} message={message} translationReady={Boolean(health?.capabilities?.translation)} />)}
               {loading && pendingSessionId === chatState.activeSessionId && <><ThinkingMessage started={requestStarted} />{streamText && <Message message={{role:"assistant",content:streamText}} />}</>}
               {error?.sessionId === chatState.activeSessionId && (
                 <div className="error-card" role="alert">

@@ -62,6 +62,14 @@ def requires_context(query: str) -> bool:
     # inside the quoted sentence ("peserta itu") do not refer to chat history.
     if re.search(r"\bA\s*[.)].+\bB\s*[.)].+\bC\s*[.)]", query, re.I | re.S):
         return False
+    # A supplied sentence can be referenced again within the same question.
+    # Keep genuine references to earlier turns dependent, even with a quotation.
+    quoted=_QUOTES.findall(query)
+    if len(quoted)==1 and len(quoted[0].split())>=3 and re.search(r"\b(?:ayat|petikan|teks)\s+['\"‘“]",query,re.I):
+        outside=_QUOTES.sub('',query)
+        outside=re.sub(r'\b(?:ayat|petikan|teks)\s+(?:itu|ini|tersebut)\b','',outside,flags=re.I)
+        if not _DEPENDENT.search(outside):
+            return False
     # Standalone definitions and explicitly named terms must not become false follow-ups.
     if re.search(r"^(?:apa|apakah|siapa|siapakah)\s+(?:itu|ialah|maksud)\s+(?!(?:yang|tadi|itu|tersebut)\b)\S", query, re.I):
         return False

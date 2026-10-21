@@ -4,7 +4,8 @@ import re
 import unicodedata
 
 MALAY_ONLY = 'WATAN AI hanya beroperasi dalam Bahasa Melayu. Sila kemukakan pertanyaan dan petikan dalam Bahasa Melayu.'
-TRANSLATION_DISABLED = 'WATAN AI hanya beroperasi dalam Bahasa Melayu dan tidak menyediakan perkhidmatan terjemahan.'
+# Legacy name retained for callers; explicit supplied-text translation is supported.
+TRANSLATION_DISABLED = 'Sila sertakan teks asal dan bahasa sasaran untuk terjemahan.'
 OUTPUT_UNAVAILABLE = 'Jawapan belum dapat disahkan dalam Bahasa Melayu. Sila kemukakan semula soalan dengan lebih khusus.'
 _MALAY = re.compile(r'\b(?:apa(?:kah)?|siapa(?:kah)?|mengapa|bagaimana(?:kah)?|bila(?:kah)?|mana(?:kah)?|berikan|bandingkan|bezakan|tentukan|senaraikan|terangkan|betulkah|adakah|pilih|maksud|fungsi|nyatakan|jelaskan|huraikan|ringkaskan|betulkan|semak|sunting|sila|tolong|soalan|petikan|teks|ayat|perkataan|ejaan|kata|frasa|contoh|pelajar|murid|makan|membawa|dibawa|diperlukan|perlu|syarat|perkhidmatan|permohonan|maklumat|sumber|diminta|diambil|kepada|terima kasih|salam|assalamualaikum|ialah|adalah|yang|untuk|tidak|bukan|daripada|berdasarkan|pendaftaran|pinjaman|selama|seminggu|perpustakaan|menyimpan|disimpan|dipamerkan|dicatatkan|diterbitkan|dinyatakan|dilaporkan|dijadualkan|berlangsung|dibuka|ditutup|dihantar|diterima|mengandungi|terdapat)\b',re.I)
 _MALAY_COUNT = re.compile(r'\d+(?:[.,]\d+)*(?:\s+(?:buah|naskhah))?\s+(?:manuskrip|buku|judul|halaman|orang|hari|tahun|naskhah)[.!]?',re.I)

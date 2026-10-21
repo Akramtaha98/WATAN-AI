@@ -195,6 +195,8 @@ def select_passport_sections(query: str, contexts: Sequence[Mapping[str, object]
             return PassportSelection([])
         row['snippet'] = str(row.get('source_snippet', row.get('snippet', '')))
     q = query.casefold()
+    # Asking for an official SOURCE does not request an official passport class.
+    q = re.sub(r'\b(?:sumber|rujukan|laman|maklumat)\s+rasmi\b', '', q)
     mode_text = re.sub(r'\b(?:bukan|tanpa) (?:permohonan )?pembaharuan\b', '', q)
     first = bool(re.search(r'\b(?:kali pertama|pertama kali|permohonan (?:yang )?pertama)\b', mode_text))
     renewal = bool(re.search(r'\b(?:pembaharuan|memperbaharui|perbaharui)\b', mode_text))

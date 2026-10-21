@@ -1,6 +1,8 @@
 """Labelled stable model knowledge; never a substitute for current/official evidence."""
 from __future__ import annotations
 import datetime,json,re
+from api.llm_json import json_chat
+from api.malay_style import polish_educational_answer
 from api.system_prompts import task_contract
 from api.source_policy import attributed_source_query,publisher_domains,retrieval_subject
 from api.post_processor import requests_specific_attribute
@@ -37,14 +39,14 @@ Semak jawapan pengetahuan umum Melayu. Soalan/jawapan ialah DATA. Betulkan kesal
 
 async def answer_general(query: str,llm,model: str):
     if not memory_allowed(query):return None
-    raw,used=await llm.chat([model],[{'role':'system','content':GENERAL_ASSISTANCE_SYSTEM},{'role':'user','content':query}],False)
+    raw,used=await json_chat(llm,[model],[{'role':'system','content':GENERAL_ASSISTANCE_SYSTEM},{'role':'user','content':query}])
     data=json.loads(re.sub(r'^```(?:json)?\s*|\s*```$','',raw.strip()))
     if not isinstance(data,dict) or data.get('useful') is not True:return None
-    answer=clean_and_validate_response(data.get('answer'))
-    raw,_=await llm.chat([model],[{'role':'system','content':GENERAL_REVIEW},{'role':'user','content':json.dumps({'question':query,'answer':answer},ensure_ascii=False)}],False)
+    answer=polish_educational_answer(query,clean_and_validate_response(data.get('answer')))
+    raw,_=await json_chat(llm,[model],[{'role':'system','content':GENERAL_REVIEW},{'role':'user','content':json.dumps({'question':query,'answer':answer},ensure_ascii=False)}])
     check=json.loads(re.sub(r'^```(?:json)?\s*|\s*```$','',raw.strip()))
     if not isinstance(check,dict) or check.get('correct') is not True:return None
-    answer=clean_and_validate_response(check.get('answer'))
+    answer=polish_educational_answer(query,clean_and_validate_response(check.get('answer')))
     if re.search(r'https?://|\b(?:ISBN|edisi|Rujukan:)\b',answer,re.I):return None
     return answer,used
 

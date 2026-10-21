@@ -33,10 +33,26 @@ def retrieval_subject(query: str) -> str:
     return re.sub(r'\b(?:jangan\s+(?:cipta|reka|tambah\w*|andaikan)|elakkan\s+)[^.!?;\n]*', '', query, flags=re.I).strip()
 
 
-def search_terms(query: str) -> str:
+def requested_title(query: str) -> str:
     subject=retrieval_subject(query)
     titles=re.findall(r'[\"“\']([^\"”\'\n]{12,220})[\"”\']',subject)
     titles=[t for t in titles if len(t.split())>=4]
-    if titles:return ' '.join(titles)[:240]
+    return titles[0] if titles else ''
+
+
+def search_terms(query: str) -> str:
+    subject=retrieval_subject(query)
+    title=requested_title(query)
+    if title:return title
     subject=re.sub(r'\b(?:apakah|berapakah|jelaskan|terangkan|bezakan|bandingkan|nyatakan|menurut|berdasarkan|laporan|jangan|sumber rasmi)\b',' ',subject,flags=re.I)
     return ' '.join(subject.split())[:240]
+
+
+def comparison_subjects(query: str) -> list[str]:
+    """Keep both explicitly supplied comparison subjects in retrieval."""
+    head=retrieval_subject(query).split('?',1)[0].split('.',1)[0]
+    match=re.search(r'\b(?:bezakan|bandingkan|perbezaan(?: antara)?)\s+(?:(fungsi|peranan|tugas)\s+)?(.{4,120}?)\s+dengan\s+(.{4,120})$',head,re.I)
+    if not match:return []
+    facet,left,right=match.groups()
+    parts=[p.strip(' \"\'') for p in (left,right)]
+    return [(facet+' ' if facet else '')+p for p in parts] if all(2<=len(p.split())<=16 for p in parts) else []

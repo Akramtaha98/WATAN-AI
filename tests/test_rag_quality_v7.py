@@ -528,3 +528,21 @@ def test_final_chat_barrier_preserves_exact_attribute_refusal(query):
     result=asyncio.run(svc.chat(ChatRequest(question=query)))
     assert result.answer==INFORMATION_NOT_SPECIFIED
     assert result.insufficient_context and not result.contexts
+
+
+@pytest.mark.parametrize('query',[
+ "Jelaskan dua tafsiran ayat 'Ali melihat lelaki dengan teropong' dan tulis semula ayat itu untuk menghilangkan kekaburan bagi setiap tafsiran.",
+ "Semak ayat 'Ali membaca buku di rumah' dan jelaskan struktur ayat tersebut.",
+])
+def test_supplied_sentence_references_resolve_inside_the_current_question(query):
+    assert not requires_context(query)
+    assert run_context([],query)==query
+
+
+@pytest.mark.parametrize('query',[
+ "Jelaskan ayat 'Ali membaca buku' dan bandingkan dengan contoh tadi.",
+ "Adakah ayat itu betul? 'Ali bermain bola.' Bagaimana dengan yang tadi?",
+])
+def test_supplied_quote_does_not_override_a_real_prior_turn_reference(query):
+    assert requires_context(query)
+    with pytest.raises(ContextualizationError):run_context([],query)

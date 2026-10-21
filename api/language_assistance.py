@@ -91,26 +91,39 @@ def reviewed_language_note(query: str, evidence: str) -> str | None:
 
 
 def prepare_language_question(query: str) -> tuple[str, str]:
-    """A narrow exercise typo correction, always disclosed to the reader."""
-    fixed = re.sub(r'\bpara\s+(bilah|dinding|papan putih)\b', r'pada \1', query, flags=re.I)
-    notice = "Nota: Saya menganggap 'para' dalam pilihan tempat ialah kesilapan taip bagi 'pada'." if fixed != query else ""
-    return fixed, notice
+    """Do not guess an ambiguous typo. Keep the source available for review."""
+    unclear=re.findall(r'\bpara\s+(?:bilah|dinding|papan putih)\b',query,re.I)
+    notice=' '.join(f"Bahagian '{part}' kabur; sila sahkan perkataan yang dimaksudkan." for part in dict.fromkeys(unclear))
+    return query,notice
 
 
 def reviewed_surface_choices(query: str, evidence: str) -> str | None:
-    """Apply the surface preposition rule only to complete supported choice lists."""
-    if not re.search(r'\bpilih\b', query, re.I) or 'menulis pada papan putih' not in evidence.casefold():
-        return None
-    parts = re.split(r'\b\d+[.)]\s*', query)[1:]
-    if not parts:
-        return None
-    answers=[]
+    """Recognize explicit alternatives, not an already composed sentence.
+
+    Only use the relevant reviewed rule. Never silently correct an unknown
+    fragment or declare every other use of di ungrammatical.
+    """
+    if not re.search(r'\b(?:pilih|betulkan|semak|mana(?:kah)? yang betul|yang betul)\b',query,re.I) or not re.search(r'\batau\b',query,re.I):return None
+    numbered=re.split(r'(?<!\w)\d+[.)]\s*',query)
+    if len(numbered)>1:parts=numbered[1:]
+    else:
+        body=query.split(':',1)[-1] if ':' in query else query
+        body=re.sub(r'^\s*(?:pilih|betulkan|semak)\s+ayat(?:\s+yang\s+betul|\s+berikut|\s+ini)?[. :]*','',body,flags=re.I)
+        parts=[body]
+    answers=[];supported=False
     for part in parts:
-        match=re.fullmatch(r'\s*(.+?\bpada\s+(bilah|dinding|papan putih|kertas))\s+atau\s+di\s+\2[.?! ]*',part,re.I)
-        if not match:
-            return None
-        answer=match.group(1).strip()
-        if re.search(r'\bmengelap kipas pada bilah\b',answer,re.I):
-            answer="Pilih 'pada bilah'. Ayat yang lebih jelas ialah 'Mengelap bilah kipas'"
-        answers.append(f"{len(answers)+1}. {answer.rstrip('.') }.")
-    return '\n'.join(answers)+"\n\nKata sendi 'pada' menandakan permukaan tempat tindakan dilakukan; 'di' lazimnya menandakan lokasi umum."
+        part=re.sub(r'[.?! ]*(?:mana(?:kah)? yang betul|yang manakah betul)[.?! ]*$','',part.strip(),flags=re.I)
+        ambiguous=re.search(r'\bpara\s+(?:bilah|dinding|papan putih)\b',part,re.I)
+        if ambiguous:
+            answers.append(f"Bahagian '{ambiguous.group()}' kabur; pilihan bagi bahagian ini belum dapat ditentukan tanpa meneka.");continue
+        pair=re.fullmatch(r'(.+?)\s+(pada|di)\s+(papan putih|kertas|dinding)\s+atau\s+(pada|di)\s+\3[.?! ]*',part,re.I)
+        if not pair or pair[2].casefold()==pair[4].casefold():return None
+        action,surface=pair[1].strip(),pair[3]
+        if re.fullmatch(r'menulis(?:\s+[\w -]{1,60})?',action,re.I) and surface.casefold() in ('papan putih','kertas') and 'menulis pada '+surface.casefold() in evidence.casefold():
+            answers.append(f"Bentuk yang sesuai ialah '{action} pada {surface}'. Kata sendi 'pada' menunjukkan tempat bagi perbuatan menulis dalam ungkapan ini.")
+        elif action.casefold()=='menampal gambar' and surface.casefold()=='dinding' and 'menampal' in evidence.casefold():
+            answers.append("Untuk maksud gambar dilekatkan pada permukaan dinding, gunakan 'Menampal gambar pada dinding'. 'Di dinding' menunjukkan lokasi; bukan semua penggunaan 'di' pada dinding adalah salah.")
+        else:return None
+        supported=True
+    if not supported:return None
+    return '\n\n'.join((f'{i}. ' if len(parts)>1 else '')+answer for i,answer in enumerate(answers,1))

@@ -189,3 +189,12 @@ def test_special_profile_does_not_override_explicit_age_or_assume_childhood(prof
 @pytest.mark.parametrize('query',["Apa beza ialah dan adalah? Berikan dua contoh.","Berikan huraian serta dua contoh bagi ialah dan adalah."])
 def test_common_explanation_wordings_are_not_examples_only(query):
     assert task_contract(query).explanation and task_contract(query).examples
+
+
+def test_request_for_official_source_is_not_an_official_passport_category():
+    base='Senaraikan dokumen pasport Malaysia dewasa kali pertama.'
+    plain=select_passport_sections(base,sections())
+    cited=select_passport_sections(base+' Nyatakan sumber rasmi.',sections())
+    assert not cited.clarification and cited.contexts==plain.contexts
+    special=select_passport_sections('Senaraikan dokumen pasport rasmi Malaysia dewasa kali pertama.',sections())
+    assert special.clarification and not special.contexts

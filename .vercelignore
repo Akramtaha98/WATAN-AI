@@ -24,3 +24,8 @@ api/*.py
 /notebooks
 *.ipynb
 
+
+# Test modules are never public serverless routes.
+api/tests
+api/__pycache__
+.pytest_cache
