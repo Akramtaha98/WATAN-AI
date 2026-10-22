@@ -502,7 +502,7 @@ function Composer({ value, onChange, onSubmit, disabled, demo, deepThinking, onT
               <span>Carian mendalam</span>
 
             </button>
-            <span className="composer-hint">{!visionReady ? "Analisis imej belum diaktifkan" : value.length ? `${value.length}/${MAX_QUESTION_LENGTH}` : deepThinking ? "Lebih perlahan · semakan tambahan" : "Enter untuk hantar · Shift + Enter untuk baris baharu"}</span>
+            <span className="composer-hint">{value.length ? `${value.length}/${MAX_QUESTION_LENGTH}` : deepThinking ? "Semakan bukti tambahan" : "Enter untuk hantar"}</span>
           </div>
           <button className="composer-send" onClick={onSubmit} disabled={disabled || (!attachment && value.trim().length < 2)} aria-label="Hantar soalan">
             <ArrowUp size={19} strokeWidth={2.4} />
