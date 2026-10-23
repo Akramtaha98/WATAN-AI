@@ -15,13 +15,13 @@ import tempfile
 import time
 from urllib.request import urlopen
 
-FILES = ['api/main.py','api/query_contextualizer.py','api/provided_context.py',
+FILES = ['api/main.py','api/request_usage.py','api/query_contextualizer.py','api/provided_context.py',
     'api/verified_feedback.py','api/general_assistance.py','api/grounding.py',
     'api/language_assistance.py','api/output_policy.py','api/post_processor.py','api/correction.py','api/text_processing.py',
     'api/semantic_evidence.py','api/source_policy.py','api/source_reader.py','api/system_prompts.py',
     'deploy/feedback_worker.py','deploy/feedback_worker.sh','deploy/import_feedback.py',
     'scripts/continuous_exam.py']
-BUILD = '2026-10-23.evidence-repair-1'
+BUILD = '2026-10-23.h200-platform-1'
 
 
 def atomic_copy(source, target):

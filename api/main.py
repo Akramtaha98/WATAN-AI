@@ -98,6 +98,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from api.grounding import reviewed_rules, dbp_url, VERIFY_SYSTEM, REPAIR_SYSTEM
 from api.verified_feedback import lookup_verified_correction
+from api.request_usage import capture_usage, record_usage, mark_unmeasured
 from api.exam_status import exam_summary
 from api.provided_context import passage_task, answer_passage
 from api.output_policy import request_rejection, present_answer, clean_body, is_malay, TRANSLATION_DISABLED
@@ -133,7 +134,7 @@ NOT_FOUND = "Berdasarkan rujukan DBP yang sedia ada, tiada maklumat khusus menge
 # ════════════════════════════════════════════════════════════════════════════
 # 1. Settings
 # ════════════════════════════════════════════════════════════════════════════
-RELEASE_BUILD = "2026-10-23.evidence-repair-1"
+RELEASE_BUILD = "2026-10-23.h200-platform-1"
 PROMPT_VERSION = "2026-10-23.evidence-v1"     # bump whenever a prompt, router rule or post-processing step changes answers
 
 
@@ -1413,14 +1414,24 @@ class VLLMClient:
                     raise LLMError(f"vLLM {r.status_code}: {r.text[:200]}")
                 if r.status_code >= 400:                  # 4xx will not improve on retry (e.g. unknown adapter)
                     raise LLMError(f"vLLM {r.status_code}: {r.text[:200]}")
-                choice = r.json()["choices"][0]
+                document = r.json()
+                record_usage(document.get("usage"))
+                choice = document["choices"][0]
                 if choice.get("finish_reason") != "stop":
                     raise LLMError("completion did not finish normally")
                 text = strip_think(choice["message"]["content"] or "")
                 if not text:
                     raise LLMError("empty completion after stripping <think>")
                 return text
+            except asyncio.CancelledError:
+                mark_unmeasured()
+                raise
+            except (ValueError, KeyError, IndexError, TypeError):
+                mark_unmeasured()
+                raise LLMError("Invalid model response") from None
             except (httpx.TransportError, LLMError) as e:
+                if isinstance(e, httpx.TransportError) or (isinstance(e, LLMError) and "vLLM 5" in str(e)):
+                    mark_unmeasured()
                 last = e
                 if isinstance(e, LLMError) and "vLLM 4" in str(e):
                     break
@@ -1639,6 +1650,7 @@ class ChatResponse(BaseModel):
     contexts: list[dict] = []
     # ---- response contract v1 (derived below; the fields above are kept for older clients) ----
     api_version: str = "1"
+    usage: Optional[dict] = None
     service_status: str = "ok"
     retryable: bool = False
     conversation_id: Optional[str] = None
@@ -2591,6 +2603,11 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
 
     @app.post("/api/chat", response_model=ChatResponse)
     async def chat(req: ChatRequest):
+        with capture_usage() as meter:
+            result = await process_chat(req)
+            return result.model_copy(update={"usage": meter.public()})
+
+    async def process_chat(req: ChatRequest):
         started = time.perf_counter()
         # Explicit supplied-text operations bypass history, caches and retrieval.
         task = text_task(req.question, req.context)
@@ -2647,7 +2664,7 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
                 "model": s.dbp_model, "collection": s.dbp_collection,
                 "records": svc.dbp_dense.count() if svc.dbp_dense else 0,
                 "budgets": {"request_seconds": s.request_timeout_s, "model_seconds": s.llm_timeout_s},
-                "capabilities": {"verified_feedback": bool(os.environ.get("WATAN_VERIFIED_FEEDBACK_DIR")), "translation": True, "text_processing": True, "jawi": False, "feedback": True, "feedback_comments": True,
+                "capabilities": {"token_usage": True, "verified_feedback": bool(os.environ.get("WATAN_VERIFIED_FEEDBACK_DIR")), "translation": True, "text_processing": True, "jawi": False, "feedback": True, "feedback_comments": True,
                                  "vision": await app.state.vision.ready(), "image_max_bytes": 2_000_000},
                 "dbp_model_loaded": s.dbp_model in models,
                 "retrieval": {"rules": len(svc.rules.rows), "kg_triples": len(svc.kg.rows),
