@@ -1,3 +1,4 @@
+import { readAnswerStream, hideReasoning } from "./stream.js";
 async function parseResponse(response) {
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -24,8 +25,10 @@ function normalizeSource(x, i) {
 
 export function normalizeChatResponse(payload) {
   return {
-    answer: String(payload?.answer || "").trim(),
-    answerMode: payload?.answer_mode === "direct" ? "direct" : "research",
+    answer: hideReasoning(payload?.answer).trim(),
+    serviceStatus: payload?.service_status || "ok",
+    retryable: payload?.retryable === true,
+    answerMode: ["direct", "image", "reading"].includes(payload?.answer_mode) ? payload.answer_mode : "research",
     searchPerformed: payload?.search_performed !== false,
     question: String(payload?.question || "").trim(),
     apiVersion: String(payload?.api_version || ""),
@@ -55,12 +58,15 @@ export function normalizeChatResponse(payload) {
   };
 }
 
-export async function askQuestion(question, history = [], fetcher = fetch, reasoningMode = "auto", feedbackMemory = [], conversationId = null) {
+export async function askQuestion(question, history = [], fetcher = fetch, reasoningMode = "auto", feedbackMemory = [], conversationId = null, options = {}) {
   const response = await fetcher("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, history, reasoning_mode: reasoningMode, feedback_memory: feedbackMemory, conversation_id: conversationId }),
+    body: JSON.stringify({ question, history, reasoning_mode: reasoningMode, feedback_memory: feedbackMemory, conversation_id: conversationId, ...(options.stream ? {stream:true} : {}), ...(options.image ? {image:options.image} : {}) }),
   });
+  if (response.ok && response.headers?.get('content-type')?.includes('text/event-stream')) {
+    return normalizeChatResponse(await readAnswerStream(response, options.onDelta));
+  }
   return normalizeChatResponse(await parseResponse(response));
 }
 
@@ -88,5 +94,16 @@ export async function sendFeedback(payload, fetcher = fetch) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
+  return parseResponse(response);
+}
+
+export async function requestPreference(question, history = [], fetcher = fetch) {
+  const response = await fetcher('/api/preferences', {method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({question, history, use_cache:false, reasoning_mode:'deep'})});
+  return parseResponse(response);
+}
+export async function votePreference(pair_id, choice, fetcher = fetch) {
+  const response = await fetcher('/api/preference-vote', {method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({pair_id, choice})});
   return parseResponse(response);
 }

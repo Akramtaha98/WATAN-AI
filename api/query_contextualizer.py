@@ -33,9 +33,9 @@ class VLLMContextualizer:
         return text
 
 
-_QUOTES = re.compile(r'''["“‘'«]([^"”’'»\n]{1,100})["”’'»]''')
+_QUOTES = re.compile(r'''["“‘'«]([^"”’'»\n]{1,2000})["”’'»]''')
 _DEPENDENT = re.compile(
-    r"\b(?:untuk setiap satu|bagi setiap satu|yang tadi|yang pertama|yang kedua|"
+    r"\b(?:untuk setiap satu|bagi setiap satu|yang manakah|yang mana|yang tadi|yang pertama|yang kedua|"
     r"contoh lagi|contoh pula|itu|tersebut|tadi|each one|each of them|that one|those)\b"
     r"|(?:لكل منهما|لكل منها|أمثلة أخرى)", re.I,
 )
@@ -51,8 +51,36 @@ _ALLOWED_REWRITE = _STOP | frozenset('semula lengkap secara kata pemeri bandingk
 def requires_context(query: str) -> bool:
     if not isinstance(query, str):
         raise TypeError("current_query must be text")
+    # Parse supplied targets before interpreting demonstratives as history references.
+    from api.provided_context import passage_task
+    if passage_task(query) is not None:
+        return False
+    correction = re.match(r"^\s*(?:betulkan|semak|sunting|baiki|perbetulkan)\b[^:\n]{0,200}:\s*(.+)$", query, re.I | re.S)
+    if correction and len(re.findall(r"[^\W_]+", correction.group(1))) >= 3:
+        return False
+    change = re.match(r"^(?:sekarang[, ]+)?(?:abaikan|lupakan)\s+topik\s+(?:tadi|sebelum ini)[.!?;]\s*(.+)$", query.strip(), re.I)
+    if change and not requires_context(change.group(1)):
+        return False
+    # Demonstratives inside a complete hypothetical/reporting clause refer to
+    # that supplied clause, not necessarily to an earlier conversation turn.
+    if re.match(r"^(?:apabila|sekiranya|jika)\b", query.strip(), re.I) and len(query.split()) >= 12:
+        return False
+    # A full multiple-choice exercise supplies its own context; demonstratives
+    # inside the quoted sentence ("peserta itu") do not refer to chat history.
+    if re.search(r"\bA\s*[.)].+\bB\s*[.)].+\bC\s*[.)]", query, re.I | re.S):
+        return False
+    # A supplied sentence can be referenced again within the same question.
+    # Keep genuine references to earlier turns dependent, even with a quotation.
+    quoted=_QUOTES.findall(query)
+    if len(quoted)==1 and len(quoted[0].split())>=3 and re.search(r"\b(?:ayat|petikan|teks)\s+['\"‘“]",query,re.I):
+        outside=_QUOTES.sub('',query)
+        outside=re.sub(r'\b(?:ayat|petikan|teks)\s+(?:itu|ini|tersebut)\b','',outside,flags=re.I)
+        if not _DEPENDENT.search(outside):
+            return False
     # Standalone definitions and explicitly named terms must not become false follow-ups.
     if re.search(r"^(?:apa|apakah|siapa|siapakah)\s+(?:itu|ialah|maksud)\s+(?!(?:yang|tadi|itu|tersebut)\b)\S", query, re.I):
+        return False
+    if re.search(r"(?:بين|\bantara|\bbandingkan)\s+['\"‘]?[^\W_]+['\"’]?\s+(?:و|dan|dengan|versus|vs)\s+['\"‘]?[^\W_]+", query, re.I):
         return False
     if _QUOTES.search(query) and not re.search(r"\b(?:tadi|itu|ini|tersebut|yang pertama|yang kedua|that one|those)\b", _QUOTES.sub("", query), re.I):
         return False
@@ -89,11 +117,31 @@ def _count(query: str) -> int | None:
     return int(token) if token.isdigit() else {"satu":1,"one":1,"dua":2,"two":2,"tiga":3,"three":3}[token]
 
 
+def _preceding_grammar_terms(history: list[dict[str, str]], topic: str) -> list[str]:
+    """Resolve an explicitly introduced grammar pair, never arbitrary entities.
+
+    Assistant prose is untrusted. Only the known terms for the user-named grammar
+    class may become retrieval anchors, and both must actually occur in the last
+    answer. A later user topic change therefore cannot resurrect an older pair.
+    """
+    if not history or history[-1]["role"] != "assistant":
+        return []
+    if not re.search(r"\b(?:kata\s+pemeri|copula(?:s)?)\b", topic, re.I):
+        return []
+    answer = history[-1]["content"]
+    pair = ("ialah", "adalah")
+    # Require the grammar class in the answer as well as the user topic. A
+    # stray 'ialah'/'adalah' used as ordinary prose is not enough.
+    if not re.search(r"\b(?:kata\s+pemeri|copula(?:s)?)\b", answer, re.I):
+        return []
+    return list(pair) if all(re.search(r"\b" + term + r"\b", answer, re.I) for term in pair) else []
+
+
 async def reformulate_query(chat_history: list[dict[str, object]], current_query: str,
                             llm_client: ContextualizerClient) -> str:
     """Return a standalone query or raise ContextualizationError.
 
-    Deterministic quoted-term example requests need no model call. Other rewrites
+    Deterministic quoted-term and bounded grammar-pair requests need no model call. Other rewrites
     are bounded, JSON-validated and restricted to existing user vocabulary. This
     conservative interface can request clarification for a valid paraphrase.
     """
@@ -116,6 +164,8 @@ async def reformulate_query(chat_history: list[dict[str, object]], current_query
         comparison = re.search(r"\b([^\W_]+)\s+(?:dengan|dan|versus|vs)\s+([^\W_]+)\b", latest, re.I)
         if comparison:
             terms = list(dict.fromkeys(comparison.groups()))
+    if not terms:
+        terms = _preceding_grammar_terms(history, latest)
     count = _count(query)
     if terms and len(terms) <= 4 and count is not None and count <= 5 and task_contract(query).examples:
         if re.search(r"\b(?:tidak|jangan|not|without)\b", query, re.I):
@@ -125,6 +175,10 @@ async def reformulate_query(chat_history: list[dict[str, object]], current_query
                   else "; the terms are: " if re.search(r"\b(?:give|provide|examples?)\b", query, re.I)
                   else "; istilah yang dimaksudkan: ")
         return query.rstrip(".?!؟") + suffix + ", ".join(json.dumps(t, ensure_ascii=False) for t in terms) + "."
+    if terms and len(terms) <= 4 and not task_contract(query).examples:
+        # Preserve a follow-up operation (including negation) verbatim. Append
+        # only user-established entities; a model need not paraphrase the task.
+        return query.rstrip(".?!؟") + "; istilah yang dimaksudkan: " + ", ".join(json.dumps(t,ensure_ascii=False) for t in terms) + "."
     messages = [
         {"role":"system", "content":CONTEXTUALIZER_SYSTEM},
         {"role":"user", "content":json.dumps({"history":history,"current_query":query},ensure_ascii=False)},

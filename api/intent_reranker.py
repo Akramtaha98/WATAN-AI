@@ -6,6 +6,7 @@ Keyword matches are a retrieval aid, not proof that a document answers a query.
 from __future__ import annotations
 
 import math
+import asyncio
 import re
 import httpx
 from collections.abc import Mapping, Sequence
@@ -146,18 +147,133 @@ def parse_passport_sections(markup: str) -> list[dict[str, object]]:
 
 
 async def fetch_passport_sections(client: httpx.AsyncClient) -> list[dict[str, object]]:
-    """Fetch one allowlisted HTTPS page with bounded time/size; redirects rejected."""
-    try:
-        async with client.stream('GET', PASSPORT_SOURCE, timeout=8.0, follow_redirects=False) as response:
-            if response.status_code != 200 or 'text/html' not in response.headers.get('content-type', ''):
-                return []
-            chunks: list[bytes] = []
-            size = 0
-            async for chunk in response.aiter_bytes():
-                size += len(chunk)
-                if size > 1_000_000:
+    """Bounded official fetch; retry one transient failure, never bypass a denial."""
+    for attempt in range(2):
+        try:
+            async with client.stream('GET', PASSPORT_SOURCE, timeout=8.0, follow_redirects=False) as response:
+                if response.status_code >= 500:
+                    if attempt==0:
+                        await asyncio.sleep(0.2)
+                        continue
                     return []
-                chunks.append(chunk)
-        return parse_passport_sections(b''.join(chunks).decode('utf-8', errors='replace'))
-    except (TimeoutError, OSError, ValueError, httpx.HTTPError):
-        return []
+                if response.status_code != 200 or 'text/html' not in response.headers.get('content-type', ''):
+                    return []
+                chunks: list[bytes] = []
+                size = 0
+                async for chunk in response.aiter_bytes():
+                    size += len(chunk)
+                    if size > 1_000_000:return []
+                    chunks.append(chunk)
+            return parse_passport_sections(b''.join(chunks).decode('utf-8', errors='replace'))
+        except (TimeoutError, OSError, ValueError, httpx.HTTPError):
+            if attempt==0:await asyncio.sleep(0.2)
+    return []
+
+
+class PassportSelection:
+    """A source-derived selection or a targeted clarification, never guessed facts."""
+    def __init__(self, contexts: list[dict[str, object]], clarification: str = "") -> None:
+        self.contexts = contexts
+        self.clarification = clarification
+
+
+def select_passport_sections(query: str, contexts: Sequence[Mapping[str, object]]) -> PassportSelection:
+    """Filter complete source groups and explicitly out-of-scope list items.
+
+    No requirement wording is generated. Whole labelled renewal items may be
+    excluded for a first application, but notes, exceptions and unlabelled items
+    remain. A fresh selection can be reproduced from source_snippet during final
+    validation. Unknown/conflicting profiles or unequal birth-category lists ask
+    for clarification rather than flattening all categories into one requirement.
+    """
+    rows = [dict(c) for c in contexts]
+    if not rows:
+        return PassportSelection([])
+    for row in rows:
+        if (row.get('url') != PASSPORT_SOURCE or row.get('reference_type') != 'official_complete_section'
+                or not str(row.get('id', '')).startswith('official-passport-')):
+            return PassportSelection([])
+        row['snippet'] = str(row.get('source_snippet', row.get('snippet', '')))
+    q = query.casefold()
+    # Asking for an official SOURCE does not request an official passport class.
+    q = re.sub(r'\b(?:sumber|rujukan|laman|maklumat)\s+rasmi\b', '', q)
+    mode_text = re.sub(r'\b(?:bukan|tanpa) (?:permohonan )?pembaharuan\b', '', q)
+    first = bool(re.search(r'\b(?:kali pertama|pertama kali|permohonan (?:yang )?pertama)\b', mode_text))
+    renewal = bool(re.search(r'\b(?:pembaharuan|memperbaharui|perbaharui)\b', mode_text))
+    if first and renewal:
+        return PassportSelection([], 'Adakah anda memerlukan dokumen permohonan kali pertama atau pembaharuan pasport? Sila nyatakan satu jenis permohonan.')
+    if not first and not renewal:
+        return PassportSelection([], 'Adakah permohonan pasport ini kali pertama atau pembaharuan? Sila nyatakan juga umur atau kategori pemohon.')
+    specials = [label for pattern, label in (
+        (r'\b(?:tentera|mytentera)\b', 'Tentera'), (r'\bpolis\b', 'Polis'),
+        (r'\b(?:oku|orang kurang upaya)\b', 'Orang Kurang Upaya'),
+        (r'\b(?:jemaah haji|tabung haji)\b', 'Jemaah Haji'),
+        (r'\banak angkat\b', 'Anak Angkat'), (r'\bwarga emas\b', 'Warga Emas'),
+    ) if re.search(pattern, q)]
+    if len(specials) > 1:
+        return PassportSelection([], 'Sila nyatakan kategori pemohon yang hendak disemak terlebih dahulu kerana beberapa kategori khusus disebut.')
+    ages = [int(n) for n in re.findall(r'\b(\d{1,3})\s*tahun\b', q)]
+    if len(set(ages)) > 1 or re.search(r'\bbukan (?:dewasa|kanak-kanak)\b', q):
+        return PassportSelection([], 'Sila nyatakan umur sebenar dan kategori pemohon pasport.')
+    age = ages[0] if ages else None
+    adult = bool(re.search(r'\bdewasa\b', q)) or age is not None and age >= 18
+    minor = bool(re.search(r'\b(?:kanak-kanak|bawah 18 tahun)\b', q)) or age is not None and age < 18
+    # The bound in "bawah 18 tahun" is not the applicant's actual age.
+    if re.search(r'\bbawah 18 tahun\b', q):
+        adult = bool(re.search(r'\bdewasa\b', q))
+    if adult and minor:
+        return PassportSelection([], 'Sila nyatakan satu kategori umur pemohon supaya senarai dokumen tidak bercampur.')
+    if age is not None and age >= 60 and not specials:
+        specials = ['Warga Emas']
+    if not (adult or minor or specials):
+        return PassportSelection([], 'Sila nyatakan umur atau kategori pemohon, contohnya dewasa atau kanak-kanak, untuk memilih senarai dokumen yang berkenaan.')
+    # Do not silently map an unhandled special situation onto an ordinary list.
+    if not specials and re.search(r'\b(?:haji|pelajar|diplomatik|rasmi|pengecualian|meninggal|bercerai|berkahwin|penjaga|tidak dapat dikesan|lucut)\b', q):
+        return PassportSelection([], 'Sila nyatakan kategori khusus pemohon dan keadaan permohonannya supaya syarat kategori lain tidak digunakan.')
+    birth_in = bool(re.search(r'\blahir (?:di )?dalam negara\b|\blahir di malaysia\b', q))
+    birth_out = bool(re.search(r'\blahir (?:di )?luar negara\b', q))
+    if birth_in and birth_out:
+        return PassportSelection([], 'Adakah pemohon lahir di dalam atau di luar negara? Sila nyatakan satu kategori.')
+    selected = []
+    for row in rows:
+        lines = str(row['snippet']).splitlines()
+        if len(lines) < 3:
+            return PassportSelection([])
+        category, heading = lines[:2]
+        if specials:
+            if specials[0].casefold() not in heading.casefold():
+                continue
+            if 'Di Bawah 18 Tahun' in category and not minor:
+                return PassportSelection([], 'Kategori khusus yang dipilih dalam sumber adalah bagi pemohon di bawah 18 tahun. Sila sahkan umur pemohon.')
+            if '18 Tahun & Ke Atas' in category and minor:
+                return PassportSelection([], 'Umur pemohon tidak sepadan dengan kategori dewasa yang dipilih. Sila sahkan umur dan kategori pemohon.')
+            lower_bound = re.search(r'(\d+)\s*Tahun\s*(?:dan\s*|&\s*)?Ke\s*Atas',heading,re.I)
+            if age is not None and lower_bound and age < int(lower_bound.group(1)):
+                return PassportSelection([], 'Umur pemohon tidak sepadan dengan had umur kategori sumber. Sila sahkan umur dan kategori pemohon.')
+        else:
+            age_matches = ('18 Tahun & Ke Atas' in category if adult else 'Di Bawah 18 Tahun' in category)
+            if not age_matches or heading not in ('Lahir Dalam Negara', 'Lahir Luar Negara'):
+                continue
+        if heading in ('Lahir Dalam Negara', 'Lahir Luar Negara'):
+            if birth_in and heading != 'Lahir Dalam Negara' or birth_out and heading != 'Lahir Luar Negara':
+                continue
+        kept = lines[:2]
+        for line in lines[2:]:
+            if adult and re.match(r'^[a-z][)]\s', line) and re.search(
+                    r'\(Pemohon yang berumur di bawah 18 tahun[^)]*\)\s*[;.,]*$',line,re.I):
+                continue  # The source explicitly limits this whole item to minors.
+            if first and re.match(r'^[a-z][)]\s', line) and re.search(r'\(\s*Pembaharuan\s*\)', line,re.I):
+                continue
+            if renewal and re.match(r'^[a-z][)]\s', line) and re.search(r'\(\s*(?:Permohonan )?kali pertama\s*\)', line,re.I):
+                continue
+            kept.append(line)
+        if not any(re.match(r'^[a-z][)]\s', line) for line in kept[2:]):
+            return PassportSelection([])
+        row['source_snippet'] = str(row['snippet'])
+        row['snippet'] = '\n'.join(kept)
+        selected.append(row)
+    birth_groups = [r for r in selected if str(r['snippet']).splitlines()[1] in ('Lahir Dalam Negara','Lahir Luar Negara')]
+    if len(birth_groups) > 1 and not birth_in and not birth_out:
+        if len({tuple(str(r['snippet']).splitlines()[2:]) for r in birth_groups}) > 1:
+            return PassportSelection([], 'Adakah pemohon lahir di dalam atau di luar negara? Senarai dokumen sumber berbeza mengikut kategori tersebut.')
+    return PassportSelection(selected)

@@ -1,14 +1,12 @@
 from pathlib import Path
 import csv
-import sys
 import tempfile
 import unittest
 
 
-APP_DIR = Path(__file__).resolve().parents[1] / "app"
-sys.path.insert(0, str(APP_DIR))
-
-from api.service import append_feedback, build_chat_response, normalize_question
+# Import the legacy application explicitly. Prepending app/ globally shadows the
+# production api package and breaks collection of the rest of the test suite.
+from app.api.service import append_feedback, build_chat_response, normalize_question
 
 
 class ApiContractTests(unittest.TestCase):

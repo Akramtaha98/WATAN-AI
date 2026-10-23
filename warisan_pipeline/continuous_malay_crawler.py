@@ -137,6 +137,8 @@ class DaemonConfig:
     embed_device: str = "cuda"
     embed_fp16: bool = True
     embed_batch: int = 16
+    # Public DBP document discovery is opt-in and inventory-backed.
+    dbp_documents: dict = field(default_factory=dict)
     # sources
     feeds: list = field(default_factory=lambda: [dict(f) for f in DEFAULT_FEEDS])
     wikipedia: dict = field(default_factory=lambda: {
@@ -433,6 +435,7 @@ class CrawlerDaemon:
         self.cfg, self.config_path = cfg, config_path
         self.db = StateDB(cfg.db_path)
         self.stop_evt = asyncio.Event()
+        self.dbp_source = None
         self.cycle_no = 0
         self.totals: Counter = Counter()
         self._fetcher_override, self._indexer_override = fetcher, indexer
@@ -518,6 +521,8 @@ class CrawlerDaemon:
             if self.fx is not None and self._fetcher_override is None:
                 await self.fx.aclose()
         self._write_metrics()
+        if self.dbp_source:
+            self.dbp_source.close()
         with contextlib.suppress(Exception):
             self.db.close()
         with contextlib.suppress(Exception):
@@ -535,19 +540,28 @@ class CrawlerDaemon:
         ev("Cycle", f"#{self.cycle_no} start ({now_iso()})")
         sources = ([self._rss_items(st), self._wiki_items(st)] if self.cycle_no % 2 else
                    [self._wiki_items(st), self._rss_items(st)])
-        done = False
-        for src in sources:
-            async for item in src:
-                if self.stop_evt.is_set() or st["scraped"] >= self.cfg.max_articles_per_cycle:
-                    done = True
-                    break
-                st["scraped"] += 1
-                d = item.doc
-                ev("Scraped", f"{d.source_name:<14} {len(d.text.split()):>5} words | {d.title[:70]} | {d.url}")
-                await self._handle(item, st, filtered)
-            await src.aclose()
-            if done:
-                break
+        # Round-robin sources: a busy RSS feed must not consume the whole cycle
+        # before Wikipedia is even checked. Close generators on caps/cancellation.
+        if getattr(self.cfg, "dbp_documents", {}).get("enabled"):
+            sources.append(self._dbp_items())
+        active = list(sources)
+        try:
+            while active and not self.stop_evt.is_set() and st["scraped"] < self.cfg.max_articles_per_cycle:
+                for src in list(active):
+                    if self.stop_evt.is_set() or st["scraped"] >= self.cfg.max_articles_per_cycle:
+                        break
+                    try:
+                        item = await anext(src)
+                    except StopAsyncIteration:
+                        active.remove(src)
+                        continue
+                    st["scraped"] += 1
+                    d = item.doc
+                    ev("Scraped", f"{d.source_name:<14} {len(d.text.split()):>5} words | {d.title[:70]} | {d.url}")
+                    await self._handle(item, st, filtered)
+        finally:
+            for src in sources:
+                await src.aclose()
         self.totals.update(st)
         self._write_metrics(st, filtered)
         dt = time.monotonic() - t0
@@ -562,6 +576,8 @@ class CrawlerDaemon:
             out: Outcome = await asyncio.to_thread(self._process, item)
         except Exception:
             log.exception("[Error] processing failed (will retry next cycle): %s", d.url)
+            if d.source_type in ("dbp_document", "dbp_provided") and self.dbp_source:
+                self.dbp_source.fail(d.url, "processing_failed")
             st["errors"] += 1
             return
         if out.status == "rejected":
@@ -569,6 +585,8 @@ class CrawlerDaemon:
             filtered[out.reason.split(":")[0]] += 1
             ev("Filtered", f"{out.reason} | {d.title[:60]} | {d.url}")
             self.db.mark_url(d.url, d.source_name, d.title, "rejected", out.reason, out.content_hash, item.revid)
+            if d.source_type in ("dbp_document", "dbp_provided") and self.dbp_source:
+                self.dbp_source.mark(d.url, "rejected", out.reason)
             self.db.ack_wiki(d.url, item.revid)
             self.db.ack_rss(d.url)
             return
@@ -589,6 +607,8 @@ class CrawlerDaemon:
         self.db.set_chunk_hashes(out.doc_id, [sha1(re.sub(r"\W+", "", row["text"].lower())) for row in out.chunks])
         self.db.add_hash(out.content_hash, d.url)
         self.db.mark_url(d.url, d.source_name, d.title, "indexed", "", out.content_hash, item.revid, len(out.chunks))
+        if d.source_type in ("dbp_document", "dbp_provided") and self.dbp_source:
+            self.dbp_source.mark(d.url, "exported", "JSONL flushed; API Chroma ingestion pending", len(out.chunks))
         self.db.ack_wiki(d.url, item.revid)
         self.db.ack_rss(d.url)
 
@@ -596,7 +616,8 @@ class CrawlerDaemon:
     def _process(self, item: Item) -> Outcome:
         cfg, d = self.cfg, item.doc
         text, d.noise_ratio = P.clean_document(d.text)
-        if len(text.split()) < cfg.min_words:
+        minimum_words = 12 if d.source_type in ("dbp_document", "dbp_provided") else cfg.min_words
+        if len(text.split()) < minimum_words:
             return Outcome("rejected", "too_short")
         ok, why = self.lang.verify(text)
         if not ok:
@@ -605,12 +626,12 @@ class CrawlerDaemon:
         if gated is None:
             return Outcome("rejected", info.get("reason", "not_malay"))
         text = gated
-        if len(text.split()) < cfg.min_words:
+        if len(text.split()) < minimum_words:
             return Outcome("rejected", "too_short_after_language")
         d.lang_info = info
         d.informal_hits = P.count_informal(text, self.norm)
         d.quality = P.doc_quality(d, text, info)
-        if d.quality < cfg.min_doc_quality:
+        if d.quality < (0.20 if d.source_type in ("dbp_document", "dbp_provided") else cfg.min_doc_quality):
             return Outcome("rejected", f"low_quality:{d.quality}")
         chash = sha1(re.sub(r"\W+", "", text.lower()))
         owner = self.db.hash_owner(chash)
@@ -627,7 +648,7 @@ class CrawlerDaemon:
             if self.db.chunk_dup(h, doc_id):
                 continue
             q = P.chunk_quality(d.quality, ch.text, ch.tokens, cfg.chunk_min, cfg.chunk_max)
-            if q < cfg.min_chunk_quality:
+            if q < (0.20 if d.source_type in ("dbp_document", "dbp_provided") else cfg.min_chunk_quality):
                 continue
             cid = f"{doc_id}-{item.revid or chash[:12]}-{i:03d}"
             hashes.append(h)
@@ -651,6 +672,16 @@ class CrawlerDaemon:
             f.write(blob)
             f.flush()
             os.fsync(f.fileno())
+
+    async def _dbp_items(self):
+        if self.dbp_source is None:
+            from dbp_documents import DBPDocumentSource
+            self.dbp_source = DBPDocumentSource(self.cfg.dbp_documents)
+        async for doc in self.dbp_source.provided_items():
+            yield Item(doc)
+        async for doc in self.dbp_source.items(self.fx):
+            yield Item(doc)
+        ev("DBP inventory", json.dumps(self.dbp_source.summary(), ensure_ascii=False))
 
     # ---- source: RSS ----------------------------------------------------------------------------
     async def _rss_items(self, st: Counter) -> AsyncIterator[Item]:

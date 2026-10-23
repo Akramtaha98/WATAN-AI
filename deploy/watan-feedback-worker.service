@@ -1,0 +1,26 @@
+[Unit]
+Description=WATAN AI verified feedback worker (CPU only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=akramtaha
+Group=akramtaha
+WorkingDirectory=/home/akramtaha/wantan-production-candidate
+EnvironmentFile=/home/akramtaha/.warisan/feedback-worker.env
+Environment=CUDA_VISIBLE_DEVICES=
+ExecStart=/home/akramtaha/rag_env/bin/python -m deploy.feedback_worker
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/akramtaha/.warisan/feedback-artifacts /home/akramtaha/.warisan/verified-feedback
+MemoryMax=512M
+CPUQuota=50%
+
+[Install]
+WantedBy=multi-user.target

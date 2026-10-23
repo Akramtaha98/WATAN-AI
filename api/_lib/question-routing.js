@@ -1,8 +1,8 @@
 // Bounded, reviewed rule summaries from api/grounding.py (2026-10-16).
 // No fuzzy matching: unfamiliar, multi-part and contextual questions use the grounded backend.
 const directAnswers = [
-  [/^(?:hai|hello|hi|salam|assalamualaikum)$/, "Salam! Saya WATAN AI. Saya boleh membantu dengan ejaan, tatabahasa dan penggunaan Bahasa Melayu."],
-  [/^(?:terima kasih|thank you|thanks)$/, "Sama-sama! Ada soalan bahasa lain yang ingin ditanyakan?"],
+  [/^(?:hai|salam|assalamualaikum)$/, "Salam! Saya WATAN AI. Saya boleh membantu dengan ejaan, tatabahasa dan penggunaan Bahasa Melayu."],
+  [/^(?:terima kasih)$/, "Sama-sama! Ada soalan bahasa lain yang ingin ditanyakan?"],
   [/^(?:apakah |apa )?(?:fungsi|kegunaan) tanda soal$/, "Tanda soal (?) digunakan pada akhir ayat tanya. Contoh: Siapakah nama kamu?"],
   [/^(?:yang manakah |mana |apakah )?(?:ejaan yang betul[ ,]*)?(?:kerjasama atau kerja sama|kerja sama atau kerjasama)$/, "Ejaan yang betul ialah kerjasama, sebagai satu perkataan. Kerjasama ialah kata majmuk mantap."],
   [/^(?:adakah |betulkah )?(?:ejaan )?mengulangkaji(?: betul)?$/, "Ejaan yang betul ialah mengulang kaji. Kata majmuk yang menerima awalan sahaja masih ditulis terpisah."],
@@ -10,7 +10,7 @@ const directAnswers = [
 ];
 
 export function directAnswerFor(body) {
-  if (body?.reasoning_mode === "deep" || (Array.isArray(body?.history) && body.history.length)) return null;
+  if (body?.context != null || body?.image != null || body?.reasoning_mode === "deep" || (Array.isArray(body?.history) && body.history.length)) return null;
   const q = String(body?.question || body?.message || "").normalize("NFKC").toLowerCase()
     .replace(/[‘’'“”"]/g, "").replace(/[?.!]+$/g, "").replace(/\s+/g, " ").trim();
   if (q.length > 130) return null;

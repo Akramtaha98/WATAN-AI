@@ -25,3 +25,36 @@ test('gateway exposes real model, sources, cache and deep-mode identity', () => 
   assert.equal(result.model,'warisan3'); assert.equal(result.thinking_mode,'thinking');
   assert.equal(result.sources[0].title,'DBP'); assert.equal(result.cached,true);
 });
+
+test('image answers are labelled as image analysis without claiming web search', () => {
+  const result=mapBackend({answer:'Kad pelajar.',intent:'IMAGE_UNDERSTANDING',retrieval_source:'user_image',model_used:'watan-vision'},'Question',{});
+  assert.equal(result.answer_mode,'image');
+  assert.equal(result.search_performed,false);
+  assert.equal(result.model,'watan-vision');
+  assert.deepEqual(result.sources,[]);
+});
+
+test('provided passages are labelled as reading without claiming DBP or web retrieval', () => {
+  const result=mapBackend({answer:'Kad pelajar.',intent:'READING_COMPREHENSION',retrieval_source:'user_passage',model_used:'warisan3'},'Question',{});
+  assert.equal(result.answer_mode,'reading');
+  assert.equal(result.search_performed,false);
+  assert.equal(result.provider,'user-provided-context');
+  assert.deepEqual(result.sources,[]);
+});
+
+test('model general knowledge is labelled separately from retrieved evidence', () => {
+  const d=mapBackend({answer:'Penjelasan umum.',model_used:'m',retrieval_source:'general_assistance',contexts:[]},'Soalan',{});
+  assert.equal(d.provider,'model-general-assistance');
+  assert.equal(d.answer_mode,'direct');
+  assert.equal(d.search_performed,false);
+  assert.equal(d.sources.length,0);
+});
+
+test("temporary service responses preserve operational status and never claim research", () => {
+  const result = mapBackend({answer:"Sila cuba lagi.",service_status:"temporary_unavailable",retryable:true,model_used:"none",retrieval_source:"temporary_unavailable",insufficient_context:false}, "Soalan", {});
+  assert.equal(result.service_status,"temporary_unavailable");
+  assert.equal(result.retryable,true);
+  assert.equal(result.answer_mode,"direct");
+  assert.equal(result.search_performed,false);
+  assert.equal(result.insufficient_context,false);
+});

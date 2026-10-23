@@ -1,0 +1,26 @@
+[
+  {
+    "command": "/private/tmp/wantan-prod-venv/bin/python -m pytest -q tests/test_multimodal.py tests/test_rag_quality_v7.py tests/test_response_guards.py tests/test_production_backend.py tests/test_deployment_config.py tests/test_connection_monitor.py && echo VISION_CHECKS_OK",
+    "shell": "/bin/zsh",
+    "cwd": "/Users/akramtaha/Work/Project/Warisan/tmp/wantan-production-repair",
+    "exit_status": 0,
+    "expect_match": true,
+    "output_sha256": "2c1028ba7ab54e95c7b1783eb19069b56b3cfd34265264bdd4fda47596abdfc9",
+    "output_bytes": 197,
+    "PATH": "/opt/homebrew/bin:/opt/homebrew/sbin:/Library/Frameworks/Python.framework/Versions/3.13/bin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:/Library/TeX/texbin:/Applications/ChatGPT.app/Contents/Resources/codex-cli/codex-path:/Users/akramtaha/.codex/tmp/arg0/codex-arg0DVAnM9:/Users/akramtaha/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/override:/Users/akramtaha/.local/bin:/Users/akramtaha/Library/Android/sdk/cmdline-tools/latest/bin:/Users/akramtaha/Library/Android/sdk/platform-tools:/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin:/Users/akramtaha/development/flutter/bin:/Users/akramtaha/.antigravity/antigravity/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/Library/Frameworks/Python.framework/Versions/3.13/bin:/Users/akramtaha/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/fallback:/Applications/ChatGPT.app/Contents/Resources:/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS",
+    "path_sha256": "4c7356b7369fb13276b6c46cd8dbb4dfaaeea14dd8c9e73b65b0a806ba31c98f",
+    "timestamp": "2026-10-16T16:47:45.726379+00:00"
+  },
+  {
+    "command": "npm run test:api && npm --prefix frontend run verify && echo UI_CHECKS_OK",
+    "shell": "/bin/zsh",
+    "cwd": "/Users/akramtaha/Work/Project/Warisan/tmp/wantan-production-repair",
+    "exit_status": 0,
+    "expect_match": true,
+    "output_sha256": "9fdb1ee8cca7d5a2237c6748657d145e8f847ebb0375bb6ad507748ff2c99610",
+    "output_bytes": 11675,
+    "PATH": "/opt/homebrew/bin:/opt/homebrew/sbin:/Library/Frameworks/Python.framework/Versions/3.13/bin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:/Library/TeX/texbin:/Applications/ChatGPT.app/Contents/Resources/codex-cli/codex-path:/Users/akramtaha/.codex/tmp/arg0/codex-arg0DVAnM9:/Users/akramtaha/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/override:/Users/akramtaha/.local/bin:/Users/akramtaha/Library/Android/sdk/cmdline-tools/latest/bin:/Users/akramtaha/Library/Android/sdk/platform-tools:/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin:/Users/akramtaha/development/flutter/bin:/Users/akramtaha/.antigravity/antigravity/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/Library/Frameworks/Python.framework/Versions/3.13/bin:/Users/akramtaha/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/fallback:/Applications/ChatGPT.app/Contents/Resources:/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS",
+    "path_sha256": "4c7356b7369fb13276b6c46cd8dbb4dfaaeea14dd8c9e73b65b0a806ba31c98f",
+    "timestamp": "2026-10-16T16:45:29.087640+00:00"
+  }
+]

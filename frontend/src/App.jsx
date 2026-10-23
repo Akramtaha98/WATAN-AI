@@ -1,7 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AnswerMarkdown } from "./lib/answer-markdown.js";
+import { AnswerMarkdown, isDbpUrl, citationText } from "./lib/answer-markdown.js";
+import { validateImageDimensions } from "./lib/image-input.js";
 import {
   ArrowUp,
+  Paperclip,
+  Image as ImageIcon,
   BookMarked,
   Check,
   ChevronDown,
@@ -29,7 +32,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { askQuestion, getHealth, sendFeedback, translateAnswer } from "./lib/api";
+import { askQuestion, getHealth, sendFeedback, requestPreference, votePreference, translateAnswer } from "./lib/api";
 import { loadFeedbackMemory, relevantFeedback, rememberFeedback } from "./lib/feedback-memory";
 import { HISTORY_EVENT_PREFIX, HISTORY_STORAGE_KEY, mergeChatHistory, loadChatHistory, removeConversation, saveChatHistory, updateConversation } from "./lib/history";
 import { applyTheme, resolveTheme, saveTheme } from "./lib/theme";
@@ -41,7 +44,7 @@ const MAX_QUESTION_LENGTH = 2000;
 function Brand() {
   return (
     <div className="brand" aria-label="WATAN AI">
-      <div className="brand-mark"><BookMarked size={21} strokeWidth={1.8} /></div>
+      <div className="brand-mark"><img src="/watan-icon.svg" width="37" height="37" alt="" /></div>
       <div>
         <div className="brand-name">WATAN<span className="brand-ai">AI</span></div>
         <div className="brand-caption">Pembantu Bahasa Melayu</div>
@@ -53,9 +56,9 @@ function Brand() {
 function StatusPill({ health }) {
   const ready = health?.status === "ready";
   return (
-    <div className={`status-pill ${ready ? "is-ready" : "is-waiting"}`} title={ready ? "Semua sistem tersedia" : "Sistem sedang disemak"}>
+    <div className={`status-pill ${ready ? "is-ready" : "is-waiting"}`} title={ready ? "Text service is ready" : "Checking service availability"}>
       <span className="status-dot" />
-      <span>{ready ? "Sedia" : "Mod terhad"}</span>
+      <span>{ready ? "Ready" : "Limited service"}</span>
     </div>
   );
 }
@@ -154,19 +157,20 @@ function Sidebar({ open, collapsed, onClose, onToggleCollapse, onNewChat, sessio
 function Welcome({ onSelect }) {
   const groups = [
     { label: "Jawapan langsung", caption: "Soalan asas · tanpa carian", icon: Zap, items: [
-      ["Ejaan", "Yang manakah ejaan yang betul, 'kerjasama' atau 'kerja sama'?"],
+      ["Ejaan", "Apakah ejaan yang betul bagi kerjasama?"],
       ["Tanda baca", "Apakah fungsi tanda soal?"],
     ] },
     { label: "Carian & rujukan", caption: "Soalan mendalam · bukti berkaitan", icon: SearchCheck, items: [
       ["Bandingkan aturan", "Apakah perbezaan antara 'ialah' dengan 'adalah'? Berikan rujukan."],
-      ["Semak ayat", "Semak dan jelaskan ayat: Para pelajar-pelajar di minta untuk mengulangkaji nota."],
+      ["Contoh ayat", "Berikan dua contoh ayat menggunakan ialah dan dua contoh ayat menggunakan adalah."],
     ] },
   ];
   return (
     <section className="welcome" aria-labelledby="welcome-title">
       <div className="welcome-kicker"><span className="studio-dot" /> WATAN AI / Bahasa Melayu</div>
-      <h1 id="welcome-title">Bahasa lebih tepat.<br /><em>Idea lebih jelas.</em></h1>
-      <p className="welcome-copy">Daripada ejaan harian kepada persoalan yang lebih mendalam. Jawapan ringkas apabila sesuai, carian bersumber apabila diperlukan.</p>
+      <div className="songket-emblem" aria-hidden="true">✳</div>
+      <h1 id="welcome-title">Selamat datang.<br /><em>Apa yang boleh saya bantu?</em></h1>
+      <p className="welcome-copy">Ruang untuk bertanya, memahami dan menyusun idea. Bahasa Melayu, dengan lebih yakin.</p>
       <div className="question-paths">
         {groups.map(({label,caption,icon:Icon,items},index) => (
           <section className={`question-path path-${index}`} key={label} aria-label={label}>
@@ -201,9 +205,9 @@ function SourceList({ sources }) {
               <div>
                 {safeSourceUrl(source.url)
                   ? <a href={safeSourceUrl(source.url)} target="_blank" rel="noopener noreferrer">{source.title || source.url}</a>
-                  : <strong>{source.title || "Rujukan tanpa pautan"}</strong>}
-                {source.referenceType === "archive_lookup" && <small>Petikan arkib DBP · pautan carian PRPM, bukan halaman asal</small>}
-                <p>{source.excerpt || source.preview}</p>
+                  : <strong>{source.title || (isDbpUrl(source.url) ? "Rujukan DBP" : "Rujukan tanpa pautan")}</strong>}
+                {source.referenceType === "archive_lookup" && <small>Petikan arkib DBP</small>}
+                <p>{citationText(source.excerpt || source.preview)}</p>
               </div>
             </div>
           ))}
@@ -213,12 +217,18 @@ function SourceList({ sources }) {
   );
 }
 
-function Feedback({ message }) {
+function Feedback({ message, commentsReady = false }) {
+  const [pair, setPair] = useState(null);
+  const [comparing, setComparing] = useState(false);
+  const [choice, setChoice] = useState(null);
+  const [pairNote, setPairNote] = useState("");
   const [rating, setRating] = useState(() =>
     loadFeedbackMemory().find((item) => item.id === message.id)?.rating || null);
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState(false);
   const [showCorrection, setShowCorrection] = useState(false);
   const [correction, setCorrection] = useState("");
+  const [userComment, setUserComment] = useState("");
   const [feedbackNote, setFeedbackNote] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -235,6 +245,7 @@ function Feedback({ message }) {
         question_type: message.meta?.questionType,
         thinking_mode: message.meta?.thinkingMode,
         correction: correctedAnswer,
+        user_comment: userComment,
       });
       rememberFeedback({
         messageId: message.id,
@@ -246,10 +257,10 @@ function Feedback({ message }) {
       setRating(value);
       setShowCorrection(false);
       setFeedbackNote(value === "helpful"
-        ? "Terima kasih! Maklum balas disimpan untuk semakan."
-        : "Pembetulan disimpan untuk semakan; model tidak dilatih secara automatik.");
+        ? "Feedback saved. Thank you!"
+        : "Feedback saved for review. Thank you!");
     } catch {
-      setFeedbackNote("Maklum balas tidak dapat disimpan. Sila cuba lagi.");
+      setFeedbackNote("Could not save feedback. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -257,36 +268,92 @@ function Feedback({ message }) {
 
   function rate(value) {
     if (rating || saving) return;
-    if (value === "unhelpful") {
-      setShowCorrection(true);
-      setFeedbackNote("");
-      return;
-    }
+    if (value === "unhelpful" && commentsReady) { setShowCorrection(true); return; }
     saveRating(value);
   }
 
+  async function compareAnswers() {
+    if (comparing) return;
+    setComparing(true); setPairNote("");
+    try {
+      const result = await requestPreference(message.question, message.requestHistory || []);
+      if (result.available) setPair(result);
+      else setPairNote(result.detail || "Tiada perbandingan tersedia.");
+    } catch { setPairNote("Perbandingan belum tersedia. Sila cuba lagi."); }
+    finally { setComparing(false); }
+  }
+  async function chooseAnswer(value) {
+    if (choice || comparing) return;
+    setComparing(true);
+    try {
+      await votePreference(pair.pair_id, value);
+      setChoice(value);
+      setPairNote("Pilihan disimpan untuk semakan manusia; model belum dilatih semula.");
+    } catch { setPairNote("Pilihan tidak dapat disimpan. Sila cuba lagi."); }
+    finally { setComparing(false); }
+  }
+
   async function copyAnswer() {
-    await navigator.clipboard.writeText(message.content);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
+    setCopyError(false);
+    try {
+      await navigator.clipboard.writeText(citationText(message.content));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopyError(true);
+    }
   }
 
   return (
     <div className="feedback-area">
-      <div className="message-actions">
-        <button onClick={copyAnswer} aria-label="Salin jawapan" title="Salin jawapan">
-          {copied ? <Check size={15} /> : <Clipboard size={15} />}
+      <div className="message-actions" role="group" aria-label="Tindakan dan maklum balas jawapan">
+        <button className={`answer-copy ${copied ? "is-copied" : ""}`} onClick={copyAnswer} aria-label={copied ? "Answer copied" : "Salin jawapan"}>
+          {copied ? <Check size={16} aria-hidden="true" /> : <Clipboard size={16} aria-hidden="true" />}
+          <span>{copied ? "Copied" : "Salin"}</span>
         </button>
-        <span className="action-divider" />
-        <span className="action-label">Berguna?</span>
-        <button className={rating === "helpful" ? "is-active" : ""} onClick={() => rate("helpful")} disabled={saving} aria-label="Jawapan berguna"><ThumbsUp size={15} /></button>
-        <button className={rating === "unhelpful" ? "is-active" : ""} onClick={() => rate("unhelpful")} disabled={saving} aria-label="Jawapan tidak berguna"><ThumbsDown size={15} /></button>
+        <div className="answer-rating" role="group" aria-label="Adakah jawapan ini tepat?" aria-busy={saving}>
+          <span className="rating-label">Jawapan ini tepat?</span>
+          <button className={`rating-button rating-positive ${rating === "helpful" ? "is-active" : ""}`} onClick={() => rate("helpful")} disabled={saving || Boolean(rating)} aria-label="Jawapan betul" aria-pressed={rating === "helpful"}>
+            {rating === "helpful" ? <Check size={16} aria-hidden="true" /> : <ThumbsUp size={16} aria-hidden="true" />} Betul
+          </button>
+          <button className={`rating-button rating-negative ${rating === "unhelpful" ? "is-active" : ""}`} onClick={() => rate("unhelpful")} disabled={saving || Boolean(rating)} aria-label="Jawapan tidak tepat" aria-pressed={rating === "unhelpful"}>
+            {rating === "unhelpful" ? <Check size={16} aria-hidden="true" /> : <ThumbsDown size={16} aria-hidden="true" />} Tidak tepat
+          </button>
+        </div>
       </div>
+      <div className="feedback-status" role="status" aria-live="polite">
+        {saving && <span><LoaderCircle size={14} className="feedback-spinner" aria-hidden="true" /> Saving feedback…</span>}
+        {!saving && feedbackNote && <span className={rating ? "is-saved" : "is-error"}>{rating && <Check size={14} aria-hidden="true" />}{feedbackNote}</span>}
+        {copyError && <span className="is-error">Could not copy. Please select and copy the answer.</span>}
+      </div>
+      {!message.meta?.insufficientContext && message.meta?.answerMode === "research" && (
+        <button className="compare-trigger" onClick={compareAnswers} disabled={comparing || Boolean(pair)}>
+          {comparing && !pair ? "Menyediakan perbandingan…" : "Bandingkan dua jawapan"}
+        </button>
+      )}
+      {pair && <section className="preference-panel" aria-label="Pilih jawapan yang lebih baik">
+        <h3>Jawapan manakah lebih tepat dan membantu?</h3>
+        <p>{pair.comparison_type === "presentation" ? "Dua gaya penyampaian dengan fakta yang sama. Pilih gaya yang lebih jelas; ini menilai penyampaian, bukan membuktikan ketepatan." : "Kedua-dua jawapan melalui semakan bukti automatik, yang masih boleh tersilap."} Pilih “Kedua-duanya tidak tepat” jika perlu.</p>
+        <div className="preference-options">{pair.options.map(option => <article key={option.id}>
+          <h4>Jawapan {option.id}</h4>
+          <AnswerMarkdown>{citationText(option.answer)}</AnswerMarkdown>
+          <button disabled={comparing || Boolean(choice)} aria-pressed={choice === option.id} onClick={() => chooseAnswer(option.id)}>
+            {choice === option.id ? "✓ Dipilih" : `Pilih ${option.id}`}
+          </button>
+        </article>)}</div>
+        <button disabled={comparing || Boolean(choice)} onClick={() => chooseAnswer("neither")}>Kedua-duanya tidak tepat</button>
+      </section>}
+      {pairNote && <p role="status">{pairNote}</p>}
       {showCorrection && (
         <div className="feedback-correction">
-          <strong>Apa jawapan yang lebih tepat?</strong>
-          <p>Pembetulan dihantar untuk semakan. Maklum balas tidak mengubah model secara automatik.</p>
-          <textarea
+          <strong>Bantu kami memperbaik jawapan ini</strong>
+          <p>Komen dan pembetulan adalah pilihan. Maklum balas dihantar untuk semakan manusia.</p>
+          <label htmlFor={`feedback-comment-${message.id}`}>Apakah yang tidak tepat? (Pilihan)</label>
+          <textarea id={`feedback-comment-${message.id}`} value={userComment}
+            onChange={(event) => setUserComment(event.target.value.slice(0, 4000))}
+            placeholder="Terangkan kesilapan atau maklumat yang tertinggal…" rows={2} />
+          <label htmlFor={`feedback-correction-${message.id}`}>Cadangan jawapan yang betul (Pilihan)</label>
+          <textarea id={`feedback-correction-${message.id}`}
             value={correction}
             onChange={(event) => setCorrection(event.target.value.slice(0, 2000))}
             placeholder="Tulis pembetulan atau terangkan kesilapan…"
@@ -295,59 +362,58 @@ function Feedback({ message }) {
           />
           <div>
             <button className="feedback-cancel" onClick={() => setShowCorrection(false)}>Batal</button>
-            <button className="feedback-save" onClick={() => saveRating("unhelpful", correction)} disabled={correction.trim().length < 3 || saving}>
-              {saving ? "Menyimpan…" : "Simpan pembetulan"}
+            <button className="feedback-save" onClick={() => saveRating("unhelpful", correction)} disabled={saving}>
+              {saving ? "Saving feedback…" : "Hantar maklum balas"}
             </button>
           </div>
         </div>
       )}
-      {feedbackNote && <p className={`feedback-note ${rating ? "is-saved" : ""}`} role="status">{feedbackNote}</p>}
     </div>
   );
 }
 
-function Message({ message }) {
-  const [translation, setTranslation] = useState(null);
-  const [translationOpen, setTranslationOpen] = useState(false);
-  const [translating, setTranslating] = useState(false);
-  const [translationError, setTranslationError] = useState("");
+function SuppliedTextTranslation({ text }) {
+  const [result, setResult] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function run() {
+    setBusy(true); setError("");
+    try { const response = await translateAnswer(text); setResult(response.text); }
+    catch (failure) { setError(failure.message || "Translation could not be verified."); }
+    finally { setBusy(false); }
+  }
+  return <section className="text-translation">
+    <button onClick={run} disabled={busy || Boolean(result) || text.length > 4000} aria-label="Translate supplied answer to English">
+      <Languages size={15}/>{busy ? "Translating supplied text…" : "Translate to English"}
+    </button>
+    {busy && <p role="status">Checking source faithfulness…</p>}
+    {error && <p role="alert">{error}</p>}
+    {result && <div aria-label="English translation"><AnswerMarkdown>{result}</AnswerMarkdown></div>}
+  </section>;
+}
+
+function Message({ message, translationReady = false, feedbackCommentsReady = false }) {
   const assistant = message.role === "assistant";
   const quality = message.meta?.qualityBreakdown;
   const qualityTitle = quality
     ? `Asas fakta ${quality.grounding} · Relevan ${quality.relevance} · Lengkap ${quality.completeness} · Bahasa ${quality.language}`
     : "";
 
-  async function handleTranslation() {
-    if (translation?.text) {
-      setTranslationOpen((current) => !current);
-      return;
-    }
-    setTranslating(true);
-    setTranslationError("");
-    try {
-      setTranslation(await translateAnswer(message.content));
-      setTranslationOpen(true);
-    } catch (requestError) {
-      setTranslationError(requestError.message);
-    } finally {
-      setTranslating(false);
-    }
-  }
   return (
     <article className={`message-row ${assistant ? "assistant" : "user"}`}>
       {assistant && <div className="assistant-avatar"><Sparkles size={17} /></div>}
       <div className="message-column">
         <div className="message-author">{assistant ? "WATAN AI" : "Anda"}</div>
         <div className="message-bubble">
-          {assistant ? <AnswerMarkdown>{message.content}</AnswerMarkdown> : <p>{message.content}</p>}
+          {assistant ? <AnswerMarkdown>{message.content}</AnswerMarkdown> : <>{message.attachmentName && <span className="sent-attachment"><ImageIcon size={14}/>{message.attachmentName}</span>}<p>{message.content}</p></>}
         </div>
         {assistant && message.meta && (
           <>
             <div className="answer-meta">
-              <span><BookMarked size={14} /> {message.meta.answerMode === "direct" ? "Tanpa carian" : !message.meta.searchPerformed ? "Makluman" : message.meta.insufficientContext ? "Bukti tidak mencukupi" : "Carian bersumber"}</span>
+              <span><BookMarked size={14} /> {message.meta.serviceStatus === "temporary_unavailable" ? "Perkhidmatan tergendala sementara" : message.meta.retrievalMethod === "user_text" ? "Pemprosesan teks anda" : message.meta.retrievalMethod === "general_assistance" ? "Pengetahuan umum · model" : message.meta.retrievalMethod === "source_unavailable" ? "Pengesahan sumber diperlukan" : message.meta.retrievalMethod === "language_assistance" ? (message.meta.model.startsWith("reviewed-") ? "Semakan bahasa · aturan disemak" : "Analisis bahasa · pengetahuan model") : message.meta.answerMode === "reading" ? "Analisis petikan anda" : message.meta.answerMode === "image" ? "Analisis imej" : message.meta.answerMode === "direct" ? "Tanpa carian" : !message.meta.searchPerformed ? "Makluman" : message.meta.insufficientContext ? "Bukti tidak mencukupi" : "Carian bersumber"}</span>
               <span className={message.meta.fallbackUsed ? "fallback-badge" : message.meta.thinkingMode === "thinking" ? "reasoning-badge" : "direct-badge"}>
                 {message.meta.fallbackUsed ? <Database size={13} /> : message.meta.thinkingMode === "thinking" ? <Sparkles size={13} /> : <Zap size={13} />}
-                {message.meta.answerMode === "direct" ? "Jawapan langsung" : message.meta.thinkingMode === "thinking" ? "Semakan mendalam" : "Semakan rujukan"}
+                {message.meta.serviceStatus === "temporary_unavailable" ? "Sila cuba lagi" : message.meta.answerMode === "reading" ? "Berdasarkan petikan" : message.meta.answerMode === "image" ? "Berdasarkan lampiran" : message.meta.answerMode === "direct" ? "Jawapan langsung" : message.meta.thinkingMode === "thinking" ? "Semakan mendalam" : "Semakan rujukan"}
               </span>
               {message.meta.topScore !== null && <span title="Padanan petikan, bukan kebarangkalian jawapan betul">Padanan sumber {message.meta.topScore.toFixed(2)}</span>}
               {message.meta.qualityScore !== null && (
@@ -362,20 +428,8 @@ function Message({ message }) {
               )}
             </div>
             {message.meta.answerMode !== "direct" && <SourceList sources={message.meta.sources} />}
-            <div className="translation-section">
-              <button className="translate-button" onClick={handleTranslation} disabled={translating} aria-expanded={translationOpen}>
-                {translating ? <LoaderCircle className="translate-spinner" size={14} /> : <Languages size={14} />}
-                {translating ? "Translating…" : translation?.text ? translationOpen ? "Hide English" : "Show English" : "Translate to English"}
-              </button>
-              {translationError && <span className="translation-error">{translationError} <button onClick={handleTranslation}>Try again</button></span>}
-              {translation?.text && translationOpen && (
-                <div className="translation-card">
-                  <span><Languages size={13} /> {translation.fallbackUsed ? "Basic English translation" : "English translation"}</span>
-                  <p>{translation.text}</p>
-                </div>
-              )}
-            </div>
-            <Feedback message={message} />
+            {translationReady && !message.meta.retryable && message.meta.retrievalMethod !== "user_text" && !message.meta.insufficientContext && <SuppliedTextTranslation text={message.content} />}
+            {!message.meta.retryable && <Feedback message={message} commentsReady={feedbackCommentsReady} />}
           </>
         )}
       </div>
@@ -383,53 +437,23 @@ function Message({ message }) {
   );
 }
 
-const DEEP_PROGRESS_STAGES = [
-  "Memahami maksud dan bahagian soalan",
-  "Mencari petikan yang berkaitan",
-  "Membandingkan peraturan dan kemungkinan jawapan",
-  "Menyemak ketepatan sebelum menjawab",
-];
-
-function ThinkingMessage({ deep }) {
-  const [stage, setStage] = useState(0);
+function ThinkingMessage({ started }) {
+  const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
-    if (!deep) return undefined;
-    const timers = [2200, 5200, 8800].map((delay, index) =>
-      window.setTimeout(() => setStage(index + 1), delay));
-    return () => timers.forEach(window.clearTimeout);
-  }, [deep]);
-
-  return (
-    <article className="message-row assistant" aria-live="polite">
-      <div className="assistant-avatar is-thinking"><Sparkles size={17} /></div>
-      <div className="message-column">
-        <div className="message-author">WATAN AI</div>
-        {deep ? (
-          <div className="deep-progress">
-            <div className="deep-progress-title"><Sparkles size={15} /><strong>Penaakulan mendalam</strong><span>Lebih teliti, sedikit perlahan</span></div>
-            <ol>
-              {DEEP_PROGRESS_STAGES.map((label, index) => (
-                <li className={index < stage ? "is-done" : index === stage ? "is-active" : ""} key={label}>
-                  <span>{index < stage ? <Check size={12} /> : index + 1}</span>
-                  {label}
-                </li>
-              ))}
-            </ol>
-            <small>Gambaran proses sahaja; kemajuan ini bukan pengesahan ketepatan jawapan.</small>
-          </div>
-        ) : (
-          <div className="thinking-card">
-            <span /><span /><span />
-            <p>Menyediakan jawapan…</p>
-          </div>
-        )}
-      </div>
-    </article>
-  );
+    const update = () => setElapsed((performance.now() - started) / 1000);
+    update();
+    const timer = window.setInterval(update, 100);
+    return () => window.clearInterval(timer);
+  }, [started]);
+  return <div className="processing-status" role="status">
+    <LoaderCircle size={16} className="processing-spinner" />
+    <span>Analyzing…</span><time aria-hidden="true">{elapsed.toFixed(1)}s</time>
+  </div>;
 }
 
-function Composer({ value, onChange, onSubmit, disabled, demo, deepThinking, onToggleDeepThinking, hasHistory }) {
+function Composer({ value, onChange, onSubmit, disabled, demo, deepThinking, onToggleDeepThinking, hasHistory, attachment, onFile, onRemoveFile, visionReady, uploadError }) {
   const textarea = useRef(null);
+  const fileInput = useRef(null);
   useEffect(() => {
     const node = textarea.current;
     if (!node) return;
@@ -438,7 +462,7 @@ function Composer({ value, onChange, onSubmit, disabled, demo, deepThinking, onT
   }, [value]);
 
   function handleKeyDown(event) {
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       onSubmit();
     }
@@ -446,8 +470,11 @@ function Composer({ value, onChange, onSubmit, disabled, demo, deepThinking, onT
 
   return (
     <div className="composer-wrap">
-      <div className="route-preview" aria-live="polite"><span className="route-preview-label">MOD AUTOMATIK</span><span>{!value.trim() ? "Jawapan disesuaikan dengan soalan anda" : directAnswerFor({question:value,history:hasHistory ? [{}] : [],reasoning_mode:deepThinking ? "deep" : "auto"}) ? "Jawapan langsung · tanpa carian" : "Carian & rujukan · semakan bukti"}</span></div>
-      <div className={`composer ${disabled ? "is-disabled" : ""}`}>
+      <div className="route-preview" aria-live="polite"><span className="route-preview-label">MOD AUTOMATIK</span><span>{attachment ? "Analisis imej · berdasarkan lampiran" : !value.trim() ? "Jawapan disesuaikan dengan soalan anda" : directAnswerFor({question:value,history:hasHistory ? [{}] : [],reasoning_mode:deepThinking ? "deep" : "auto"}) ? "Jawapan langsung · tanpa carian" : "Carian & rujukan · semakan bukti"}</span></div>
+      <div className={`composer ${disabled ? "is-disabled" : ""}`}
+        onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (!disabled) onFile(e.dataTransfer.files); }}>
+        {attachment && <div className="attachment-preview"><img src={attachment.preview} alt="Pratonton imej yang dilampirkan" /><span>{attachment.name}<small>Imej tidak disimpan dalam sejarah pelayar</small></span><button className="icon-button" onClick={onRemoveFile} disabled={disabled} aria-label="Buang imej"><X size={15}/></button></div>}
+        {uploadError && <p className="upload-error" role="alert">{uploadError}</p>}
         <textarea
           ref={textarea}
           value={value}
@@ -461,21 +488,23 @@ function Composer({ value, onChange, onSubmit, disabled, demo, deepThinking, onT
         />
         <div className="composer-bottom">
           <div className="composer-options">
+            <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { onFile(e.target.files); e.target.value = ""; }} />
+            <button type="button" className="attachment-button" onClick={() => fileInput.current?.click()} disabled={disabled || !visionReady} aria-label="Lampirkan imej" title={visionReady ? "Lampirkan imej · JPEG, PNG, WebP · maksimum 2 MB" : "Analisis imej belum tersedia pada pelayan"}><Paperclip size={18}/></button>
             <button
               type="button"
               className={`reasoning-toggle ${deepThinking ? "is-active" : ""}`}
               onClick={onToggleDeepThinking}
               disabled={disabled}
               aria-pressed={deepThinking}
-              title="Gunakan semakan bukti tambahan"
+              title="Semakan bukti tambahan; proses dalaman tidak dipaparkan"
             >
               <Sparkles size={14} />
               <span>Carian mendalam</span>
-              <i aria-hidden="true" />
+
             </button>
-            <span className="composer-hint">{value.length ? `${value.length}/${MAX_QUESTION_LENGTH}` : deepThinking ? "Lebih perlahan · semakan tambahan" : "Enter untuk hantar · Shift + Enter untuk baris baharu"}</span>
+            <span className="composer-hint">{value.length ? `${value.length}/${MAX_QUESTION_LENGTH}` : deepThinking ? "Semakan bukti tambahan" : "Enter untuk hantar"}</span>
           </div>
-          <button className="composer-send" onClick={onSubmit} disabled={disabled || value.trim().length < 2} aria-label="Hantar soalan">
+          <button className="composer-send" onClick={onSubmit} disabled={disabled || (!attachment && value.trim().length < 2)} aria-label="Hantar soalan">
             <ArrowUp size={19} strokeWidth={2.4} />
           </button>
         </div>
@@ -489,6 +518,12 @@ export default function App() {
   const [chatState, setChatState] = useState(() => loadChatHistory());
   const [question, setQuestion] = useState("");
   const [loading, setLoading] = useState(false);
+  const [attachment, setAttachment] = useState(null);
+  const [uploadError, setUploadError] = useState("");
+  const [streamText, setStreamText] = useState("");
+  const [requestStarted, setRequestStarted] = useState(0);
+  const uploadVersion = useRef(0);
+  useEffect(() => () => { if (attachment?.preview) URL.revokeObjectURL(attachment.preview); }, [attachment]);
   const [pendingSessionId, setPendingSessionId] = useState(null);
   const [error, setError] = useState(null);
   const [storageError, setStorageError] = useState(false);
@@ -564,43 +599,84 @@ export default function App() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, loading, chatState.activeSessionId]);
 
-  async function submitQuestion(forcedQuestion, appendUser = true, forceDeepThinking = deepThinking) {
-    const prompt = (forcedQuestion ?? question).trim();
+  function clearAttachment() {
+    uploadVersion.current += 1;
+    setAttachment(null);
+    setUploadError("");
+  }
+  async function selectFile(files) {
+    const version = ++uploadVersion.current;
+    setUploadError("");
+    setAttachment(null);
+    if (!health?.capabilities?.vision) { setUploadError("Analisis imej belum tersedia pada pelayan."); return; }
+    if (files.length !== 1) { setUploadError("Lampirkan satu imej pada satu masa."); return; }
+    const file = files[0];
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 2_000_000) {
+      setUploadError("Gunakan JPEG, PNG atau WebP di bawah 2 MB."); return;
+    }
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(file);
+      });
+      const dimensions = await new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve([image.naturalWidth, image.naturalHeight]);
+        image.onerror = () => reject(new Error("Imej tidak dapat dibaca."));
+        image.src = dataUrl;
+      });
+      validateImageDimensions(...dimensions);
+      if (uploadVersion.current !== version) return;
+      setAttachment({ dataUrl, preview:URL.createObjectURL(file), name:file.name });
+    } catch (error) {
+      if (uploadVersion.current === version) setUploadError(error.message || "Imej tidak dapat dibaca. Sila cuba semula.");
+    }
+  }
+
+  async function submitQuestion(forcedQuestion, appendUser = true, forceDeepThinking = deepThinking, imageOverride = undefined) {
+    const prompt = (forcedQuestion ?? question).trim() || (attachment ? "Ringkaskan maksud imej ini dan perkara utama yang perlu saya fahami." : "");
     if (prompt.length < 2 || loading) return;
+    const image = imageOverride === undefined ? attachment?.dataUrl : imageOverride;
     const sessionId = chatState.activeSessionId || crypto.randomUUID();
     const startingMessages = activeSession?.messages || [];
     const nextMessages = appendUser
-      ? [...startingMessages, { id: crypto.randomUUID(), role: "user", content: prompt }]
+      ? [...startingMessages, { id: crypto.randomUUID(), role: "user", content: prompt, ...(image ? { attachmentName: attachment?.name || "Imej dilampirkan" } : {}) }]
       : startingMessages;
     setQuestion("");
     setError(null);
     setLoading(true);
+    setStreamText("");
+    setRequestStarted(performance.now());
     setPendingSessionId(sessionId);
     setChatState((current) => updateConversation(current, sessionId, nextMessages));
     try {
       const history = startingMessages.slice(-6).map(({ role, content }) => ({ role, content }));
       const memory = relevantFeedback(prompt);
-      const response = await askQuestion(prompt, history, undefined, forceDeepThinking ? "deep" : "auto", [], sessionId);
+      const response = await askQuestion(prompt, history, undefined, forceDeepThinking ? "deep" : "auto", [], sessionId, {stream:true, image, onDelta:setStreamText});
       setChatState((current) => {
         const target = current.sessions.find((session) => session.id === sessionId);
         const targetMessages = target?.messages || nextMessages;
-        return updateConversation(current, sessionId, [...targetMessages, {
+        const updated = updateConversation(current, sessionId, [...targetMessages, {
           id: crypto.randomUUID(),
           role: "assistant",
+          requestHistory: history,
           question: prompt,
           content: response.answer,
           meta: response,
         }]);
+        return current.activeSessionId === sessionId ? updated : {...updated,activeSessionId:current.activeSessionId};
       });
+      clearAttachment();
     } catch (requestError) {
-      setError({ message: requestError.message, prompt, sessionId, deepThinking: forceDeepThinking });
+      setError({ message: requestError.message, prompt, sessionId, deepThinking: forceDeepThinking, image });
     } finally {
       setLoading(false);
+      setStreamText("");
       setPendingSessionId(null);
     }
   }
 
   function startNewConversation() {
+    clearAttachment();
     setChatState((current) => ({ ...current, activeSessionId: null }));
     setQuestion("");
     setError(null);
@@ -608,6 +684,7 @@ export default function App() {
   }
 
   function selectConversation(sessionId) {
+    clearAttachment();
     setChatState((current) => ({ ...current, activeSessionId: sessionId }));
     setError(null);
     setSidebarOpen(false);
@@ -639,7 +716,7 @@ export default function App() {
           <div className="mobile-brand"><Brand /></div>
           <div className="topbar-title">
             <span>{activeSession?.title || "Khidmat Nasihat Bahasa"}</span>
-            <small>{health?.mode === "vercel-demo" ? "Demo QA Melayu · dinilai Qwen3" : "Pembantu bahasa · langsung & bersumber"}</small>
+            <small>{health?.mode === "ui-fixture" ? "Pratonton tempatan · data ujian" : health?.mode === "vercel-demo" ? "Demo QA Melayu · dinilai Qwen3" : "Pembantu bahasa · langsung & bersumber"}</small>
           </div>
           <StatusPill health={health} />
           <button
@@ -659,13 +736,13 @@ export default function App() {
             <Welcome onSelect={(prompt) => submitQuestion(prompt)} demo={health?.mode === "vercel-demo"} />
           ) : (
             <div className="message-list">
-              {messages.map((message) => <Message key={message.id} message={message} />)}
-              {loading && pendingSessionId === chatState.activeSessionId && <ThinkingMessage deep={deepThinking} />}
+              {messages.map((message) => <Message key={message.id} message={message} translationReady={Boolean(health?.capabilities?.translation)} feedbackCommentsReady={health?.capabilities?.feedback_comments === true} />)}
+              {loading && pendingSessionId === chatState.activeSessionId && <><ThinkingMessage started={requestStarted} />{streamText && <Message message={{role:"assistant",content:streamText}} />}</>}
               {error?.sessionId === chatState.activeSessionId && (
                 <div className="error-card" role="alert">
                   <HelpCircle size={18} />
                   <div><strong>Jawapan tidak dapat dijana</strong><p>{error.message}</p></div>
-                  <button onClick={() => submitQuestion(error.prompt, false, error.deepThinking)}>Cuba lagi</button>
+                  <button onClick={() => submitQuestion(error.prompt, false, error.deepThinking, error.image)}>Cuba lagi</button>
                 </div>
               )}
               <div ref={bottomRef} />
@@ -676,6 +753,8 @@ export default function App() {
         {storageError && <p role="alert">Sejarah tidak dapat disimpan pada peranti ini. Salin jawapan penting sebelum menutup halaman.</p>}
         <Composer
           hasHistory={messages.length > 0}
+          attachment={attachment} onFile={selectFile} onRemoveFile={clearAttachment}
+          visionReady={Boolean(health?.capabilities?.vision)} uploadError={uploadError}
           value={question}
           onChange={setQuestion}
           onSubmit={() => submitQuestion()}

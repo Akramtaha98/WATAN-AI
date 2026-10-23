@@ -313,7 +313,8 @@ def test_processor_one_example_per_term_does_not_return_extra_examples():
     from api.grounding import reviewed_rules
     contexts=[{'id':'reviewed-test','kind':'rule','snippet':text} for _,text,_ in reviewed_rules('ialah dan adalah')]
     answer=reviewed_comparison_examples('Berikan satu contoh bagi ialah dan adalah.',contexts)
-    assert answer and len(answer.splitlines())==2
+    assert answer and len([line for line in answer.splitlines() if line[:1].isdigit()])==2
+    assert 'frasa nama' in answer
     assert 'Ali ialah seorang guru.' in answer and 'Vitamin C adalah baik untuk kesihatan.' in answer
 
 
@@ -390,7 +391,7 @@ def test_calibration_accepts_presentation_only_but_rejects_changed_conditions():
 
 
 def official_markup():
-    return ''.join(f'<button>KATEGORI {letter.upper()} Kumpulan {letter}</button>' for letter in 'abcd') + ''.join(
+    return ''.join(f'<button>KATEGORI {letter.upper()} '+({'a':'18 Tahun &amp; Ke Atas','b':'Di Bawah 18 Tahun','c':'Keadaan Khusus','d':'Pengecualian / OKU'}[letter])+'</button>' for letter in 'abcd') + ''.join(
         f'<div id="content-{letter}"><div><h3>Lahir Dalam Negara</h3>'
         '<p>Hanya untuk kategori ini.</p><ul>'
         '<li><strong>a)</strong><span>MyKad asal</span></li>'
@@ -468,14 +469,16 @@ def test_extra_attributes_do_not_use_safe_rule_or_document_shortcut(query):
 
 
 def test_official_complete_sections_are_validated_without_llm_invented_summary():
-    from api.intent_reranker import parse_passport_sections
+    from api.intent_reranker import parse_passport_sections, select_passport_sections
     from api.post_processor import complete_official_answer
-    rows=parse_passport_sections(official_markup());text=complete_official_answer(rows)
+    q='Senaraikan dokumen permohonan pasport Malaysia dewasa kali pertama.'
+    rows=select_passport_sections(q,parse_passport_sections(official_markup())).contexts
+    text=complete_official_answer(rows)
     svc=service(Model())
-    result=asyncio.run(svc._validate_generated('Senaraikan dokumen permohonan pasport Malaysia.',
+    result=asyncio.run(svc._validate_generated(q,
         Generated(text,'official-extract-v1','official_document_sections',rows,cacheable=False),Intent.GENERAL_KNOW_FLOW))
     assert not result.insufficient and result.contexts and not result.cacheable
-    assert result.answer.count('MyKad asal')==4 and not svc.llm.calls
+    assert result.answer.count('MyKad asal')==1 and '(Pembaharuan)' not in result.answer and not svc.llm.calls
 
 
 def test_registry_section_metadata_does_not_authorize_altered_answer():
@@ -501,7 +504,7 @@ def test_official_document_handler_precedes_general_vector_gate(monkeypatch):
     monkeypatch.setattr('api.main.fetch_passport_sections',fetch)
     svc=service(Model())
     svc._retrieve_general=AsyncMock(side_effect=AssertionError('complete official sections must precede vectors'))
-    result=asyncio.run(svc.chat(ChatRequest(question='Senaraikan dokumen permohonan pasport Malaysia.')))
+    result=asyncio.run(svc.chat(ChatRequest(question='Senaraikan dokumen permohonan pasport Malaysia dewasa kali pertama.')))
     assert not result.insufficient_context and result.sources
     assert result.retrieval_source=='official_document_sections'
     assert not svc.llm.calls and fetch.await_count==1
@@ -525,3 +528,21 @@ def test_final_chat_barrier_preserves_exact_attribute_refusal(query):
     result=asyncio.run(svc.chat(ChatRequest(question=query)))
     assert result.answer==INFORMATION_NOT_SPECIFIED
     assert result.insufficient_context and not result.contexts
+
+
+@pytest.mark.parametrize('query',[
+ "Jelaskan dua tafsiran ayat 'Ali melihat lelaki dengan teropong' dan tulis semula ayat itu untuk menghilangkan kekaburan bagi setiap tafsiran.",
+ "Semak ayat 'Ali membaca buku di rumah' dan jelaskan struktur ayat tersebut.",
+])
+def test_supplied_sentence_references_resolve_inside_the_current_question(query):
+    assert not requires_context(query)
+    assert run_context([],query)==query
+
+
+@pytest.mark.parametrize('query',[
+ "Jelaskan ayat 'Ali membaca buku' dan bandingkan dengan contoh tadi.",
+ "Adakah ayat itu betul? 'Ali bermain bola.' Bagaimana dengan yang tadi?",
+])
+def test_supplied_quote_does_not_override_a_real_prior_turn_reference(query):
+    assert requires_context(query)
+    with pytest.raises(ContextualizationError):run_context([],query)

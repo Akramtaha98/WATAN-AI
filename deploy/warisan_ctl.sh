@@ -45,8 +45,9 @@ load_env() {
   # services the watchdog keeps alive (crawler is opt-in: CRAWLER_ENABLED=1)
   SERVICES="vllm api"
   [ -n "$CLOUDFLARED_BIN" ] && [ -f "$TUNNEL_TOKEN_FILE" ] && SERVICES="$SERVICES tunnel"
-  [ "${CRAWLER_ENABLED:-0}" = "1" ] && SERVICES="$SERVICES crawler"
+  [ "${CRAWLER_ENABLED:-0}" = "1" ] && SERVICES="$SERVICES crawler knowledge"
   SERVICES="${WARISAN_SERVICES:-$SERVICES}"
+  [ "${EXAM_ENABLED:-0}" = "1" ] && [[ " $SERVICES " != *" exam "* ]] && SERVICES="$SERVICES exam"
   export REQUIRE_GATEWAY_TOKEN=true
   export WEB_AUTO_INDEX=false
   export SEMANTIC_CACHE_ENABLED=false
@@ -66,7 +67,7 @@ log()  { echo "$(date '+%F %T') $*" | tee -a "$LOGS/watchdog.log" >&2; }
 pidf() { echo "$RUN/$1.pid"; }
 pat()  { local up ov; up=$(echo "$1" | tr a-z A-Z); ov="PAT_$up"; [ -n "${!ov:-}" ] && { echo "${!ov}"; return; }
          case "$1" in vllm) echo 'vllm serve';; api) echo 'uvicorn api.main:app';; tunnel) echo 'cloudflared tunnel.* run';;
-                       crawler) echo 'continuous_malay_crawler';; esac; }
+                       crawler) echo 'continuous_malay_crawler';; knowledge) echo 'knowledge_supervisor.sh';; exam) echo 'scripts.continuous_exam.*--continuous';; esac; }
 
 alive() {                                  # pidfile -> live process whose command line matches the service
   local p; p=$(cat "$(pidf "$1")" 2>/dev/null) || return 1
@@ -114,6 +115,8 @@ exec $HOME/vllm_env/bin/vllm serve $VLLM_MODEL --host $VLLM_HOST --port $VLLM_PO
     api)     [ -n "${GATEWAY_TOKEN:-}" ] || { echo "GATEWAY_TOKEN is required" >&2; return 1; }; echo "exec $PY_API -m uvicorn api.main:app --host $API_HOST --port $API_PORT --workers 1 --proxy-headers" ;;
     tunnel)  echo "exec $CLOUDFLARED_BIN tunnel --protocol http2 run --token-file $TUNNEL_TOKEN_FILE" ;;
     crawler) echo "exec $PY_API $ROOT/warisan_pipeline/continuous_malay_crawler.py" ;;
+    knowledge) echo "export PY_API=$PY_API; exec bash $ROOT/deploy/knowledge_supervisor.sh" ;;
+    exam) echo "export PY_API=$PY_API; exec bash $ROOT/deploy/exam_supervisor.sh" ;;
   esac
 }
 
@@ -147,7 +150,7 @@ targets() { if [ "${1:-all}" = all ]; then echo "$SERVICES"; else echo "$1"; fi;
 
 status() {
   local s st; printf '%-9s %-9s %-8s\n' SERVICE STATE PID
-  for s in vllm api tunnel crawler; do
+  for s in vllm api tunnel crawler knowledge exam; do
     adopt "$s" >/dev/null 2>&1
     if alive "$s"; then healthy "$s" && st=healthy || st=UNHEALTHY; else st=down; fi
     printf '%-9s %-9s %-8s\n' "$s" "$st" "$(cat "$(pidf "$s")" 2>/dev/null || echo -)"

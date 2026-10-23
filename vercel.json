@@ -9,6 +9,9 @@
     },
     "api/translate.js": {
       "maxDuration": 60
+    },
+    "api/preferences.js": {
+      "maxDuration": 60
     }
   },
   "headers": [
@@ -37,6 +40,16 @@
           "value": "strict-origin-when-cross-origin"
         }
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/api/v1/admin/:action",
+      "destination": "/api/admin?action=:action"
+    },
+    {
+      "source": "/admin",
+      "destination": "/admin.html"
     }
   ]
 }
