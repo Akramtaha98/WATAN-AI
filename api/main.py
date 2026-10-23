@@ -108,7 +108,7 @@ from api.response_guards import (ENTITY_GUARD, InvalidResponse, clean_and_valida
                                  resolve_service_reference, clarification_for)
 from api.query_contextualizer import (reformulate_query, requires_context,
                                       ContextualizationError, VLLMContextualizer)
-from api.system_prompts import (task_prompt, task_contract, RAG_SYSTEM_PROMPT,
+from api.system_prompts import (EVIDENCE_PRECISION, task_prompt, task_contract, RAG_SYSTEM_PROMPT,
                                 COMPLETENESS_VERIFIER_SUFFIX, INFORMATION_NOT_SPECIFIED)
 from api.post_processor import (validate_and_clean_response, validate_task_alignment,
                                 authoritative_context, ResponseValidationError, reviewed_comparison_examples,
@@ -133,8 +133,8 @@ NOT_FOUND = "Berdasarkan rujukan DBP yang sedia ada, tiada maklumat khusus menge
 # ════════════════════════════════════════════════════════════════════════════
 # 1. Settings
 # ════════════════════════════════════════════════════════════════════════════
-RELEASE_BUILD = "2026-10-22.text-processing-3"
-PROMPT_VERSION = "2026-10-22.text-v3"     # bump whenever a prompt, router rule or post-processing step changes answers
+RELEASE_BUILD = "2026-10-23.evidence-repair-1"
+PROMPT_VERSION = "2026-10-23.evidence-v1"     # bump whenever a prompt, router rule or post-processing step changes answers
 
 
 @dataclass(frozen=True)
@@ -149,8 +149,8 @@ class Settings:
     temperature: float = 0.2
     top_p: float = 0.9
     rag_rep_penalty: float = 1.0
-    llm_timeout_s: float = 18.0
-    request_timeout_s: float = 48.0
+    llm_timeout_s: float = 10.0
+    request_timeout_s: float = 15.0
     answer_verification: bool = True
     language_assistance_enabled: bool = False
     semantic_cache_enabled: bool = False
@@ -220,6 +220,12 @@ class Settings:
     vision_model: str = ""
     vision_api_key: str = ""
     cache_version: str = ""             # manual bump to invalidate every cached answer after a correction
+
+    def __post_init__(self):
+        # Clamp legacy launcher/env values too; a caller cannot expand the budget.
+        for name, ceiling in (("request_timeout_s", 15.0), ("llm_timeout_s", 10.0), ("web_timeout_s", 5.0)):
+            value = float(getattr(self, name))
+            object.__setattr__(self, name, min(ceiling, value) if math.isfinite(value) and value > 0 else ceiling)
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -1558,7 +1564,7 @@ def format_context(hits: list[Hit], max_chars: int) -> str:
 def build_messages(system: str, question: str, hits: list[Hit], max_chars: int) -> list[dict]:
     system += task_prompt(question)
     user = f"RUJUKAN:\n{format_context(hits, max_chars)}\n\nSOALAN: {question}" if hits else question
-    return [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    return [{"role": "system", "content": system + "\n" + EVIDENCE_PRECISION}, {"role": "user", "content": user}]
 
 
 _REFUSAL_RE = re.compile(r"\b(?:tiada|tidak\s+(?:ada|terdapat|dijumpai))\s+maklumat\b|tidak\s+dapat\s+(?:mencari|menemui|mengesahkan)", re.I)
@@ -1633,6 +1639,8 @@ class ChatResponse(BaseModel):
     contexts: list[dict] = []
     # ---- response contract v1 (derived below; the fields above are kept for older clients) ----
     api_version: str = "1"
+    service_status: str = "ok"
+    retryable: bool = False
     conversation_id: Optional[str] = None
     model: str = ""                              # = model_used
     retrieval_method: str = ""                   # = retrieval_source
@@ -1652,9 +1660,17 @@ class ChatResponse(BaseModel):
         if not self.sources:
             self.sources = [{"index": i + 1, "title": c.get("title", ""), "url": c.get("url", ""),
                              "excerpt": c.get("snippet", ""), "kind": c.get("kind", ""), "score": c.get("score"),
+                             "published_at": c.get("published_at", ""), "author": c.get("author", ""),
                              "reference_type": c.get("reference_type", "direct"), "record_id": c.get("record_id", c.get("id", ""))}
                             for i, c in enumerate(self.contexts)]
         return self
+
+
+def temporary_response(started: float, conversation_id=None) -> ChatResponse:
+    return ChatResponse(answer="Maaf, jawapan belum dapat disiapkan atau disahkan dalam masa yang ditetapkan. Sila cuba lagi sebentar.",
+        intent="TEMPORARY_UNAVAILABLE", model_used="none", retrieval_source="temporary_unavailable",
+        service_status="temporary_unavailable", retryable=True, insufficient_context=False,
+        conversation_id=conversation_id, response_time_ms=round((time.perf_counter()-started)*1000, 1))
 
 
 class TranslationRequest(BaseModel):
@@ -1930,6 +1946,8 @@ class RagService:
                 or (not short and len(topic & set(tokenize(r.title))) >= 2)]
 
     async def _semantic_answer(self, q: str, contexts: list[dict], source: str, score=None) -> Optional[Generated]:
+        from api.source_policy import source_matches_query
+        contexts = [c for c in contexts if source_matches_query(q, c)]
         if not semantic_allowed(q):
             return None
         try:
@@ -1995,6 +2013,8 @@ class RagService:
         if administrative:
             ranked = rerank_contexts(q, [{"snippet":r.text,"title":r.title,"url":r.url} for r in results])
             results = [WebResult(str(c["title"]), str(c["url"]), str(c["snippet"])) for c in ranked]
+        from api.source_policy import source_matches_query
+        results = [r for r in results if source_matches_query(q, expanded_docs.get(r.url) or {"title": r.title, "url": r.url, "snippet": r.text})]
         if not results:
             return None
         if semantic_allowed(q):
@@ -2049,9 +2069,14 @@ class RagService:
         unsupported = False                                   # answered without grounding -> never cached
         if intent is Intent.DBP_GRAMMAR_FLOW:
             if attributed_source_query(q):
+                article_hits, article_src, _, _ = await self._retrieve_dbp(q, q_emb)
+                exact_article = reviewed_rule_answer(q, [h.public() for h in article_hits])
+                if exact_article:
+                    return Generated(exact_article, "reviewed-rules-v2", article_src, [h.public() for h in article_hits])
                 sourced = await self._web_fallback(q, dbp_flow=True, max_score=0.0)
                 if sourced:
                     return sourced
+                return Generated(limitation(q), "none", "source_unavailable", [], cacheable=False, insufficient=True)
             hits, src, max_dense, strong = await self._retrieve_dbp(q, q_emb)
             insufficient = not strong and max_dense < s.dbp_min_score             # DBP confidence gate
             if insufficient:
@@ -2241,6 +2266,10 @@ class RagService:
     async def _language_assistance(self, q: str, evidence: str = "") -> Optional[Generated]:
         if not self.s.language_assistance_enabled or not eligible_language_assistance(q):
             return None
+        from api.language_assistance import lexical_attestation_note
+        attestation = lexical_attestation_note(q, evidence)
+        if attestation:
+            return Generated(attestation, "attestation-guard-v1", "language_assistance", [], cacheable=False, insufficient=False)
         prepared, typo_notice = prepare_language_question(q)
         choice = reviewed_surface_choices(prepared, evidence)
         if choice:
@@ -2275,6 +2304,9 @@ class RagService:
                 answer = polish_educational_answer(q, clean_and_validate_response(review["answer"]))
                 if re.search(r"https?://|\b(?:edisi|ISBN|halaman|RM\d)", answer, re.I):
                     return None
+            from api.post_processor import has_unverified_references
+            if has_unverified_references(answer):
+                return None
             return Generated((typo_notice + "\n\n" if typo_notice else "") + answer, model, "language_assistance", [], cacheable=False, insufficient=False)
         except (LLMError, ValueError, TypeError, AttributeError, InvalidResponse):
             return None
@@ -2309,15 +2341,6 @@ class RagService:
                                 response_time_ms=round((time.perf_counter() - t0) * 1000, 1))
         if entity_question != q:
             q = resolved_q = entity_question
-        # Administrator-verified exact-query patches precede stale caches. Never
-        # override supplied passages, image tasks, or dependent conversation turns.
-        if not req.history and not req.context and not req.image:
-            patch = lookup_verified_correction(q)
-            if patch:
-                return ChatResponse(answer=clean_body(patch["corrected_response"]), intent="verified_correction",
-                    model_used="human-verified", retrieval_source="approved_feedback", insufficient_context=False,
-                    contexts=[], conversation_id=req.conversation_id, reasoning_mode=req.reasoning_mode,
-                    response_time_ms=round((time.perf_counter()-t0)*1000, 1))
         if re.search(r"\bjawi\b", q, re.I):
             return ChatResponse(answer="Penukaran Jawi belum disokong dengan pengesahan yang mencukupi. Sila rujuk ejaan Jawi dalam PRPM DBP.",
                 intent="unsupported", model_used="none", retrieval_source="none", insufficient_context=True,
@@ -2335,6 +2358,18 @@ class RagService:
                                     retrieval_source="none", response_time_ms=round((time.perf_counter() - t0) * 1000, 1),
                                     conversation_id=req.conversation_id, insufficient_context=True)
             q = resolved_q = r
+        # Approved corrections precede all caches after references are resolved.
+        # Supplied passages returned earlier and cannot be overridden.
+        if not req.context and not req.image:
+            patch = lookup_verified_correction(q)
+            if patch:
+                return ChatResponse(answer=clean_body(patch["corrected_response"]), intent="verified_correction",
+                    model_used="human-verified", retrieval_source="approved_feedback", insufficient_context=False,
+                    sources=[{"index": i+1, "title": "Human-verified correction evidence", "url": url,
+                              "excerpt": "", "kind": "approved_feedback", "record_id": patch.get("id", "")}
+                             for i, url in enumerate(patch["evidence_urls"])],
+                    contexts=[], conversation_id=req.conversation_id, reasoning_mode=req.reasoning_mode,
+                    response_time_ms=round((time.perf_counter()-t0)*1000, 1))
         norm = normalize(q)
         history_key = hashlib.sha256(json.dumps(history, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:20] if history else ""
         cache_key = norm + "|" + req.reasoning_mode + "|" + history_key
@@ -2556,6 +2591,7 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
 
     @app.post("/api/chat", response_model=ChatResponse)
     async def chat(req: ChatRequest):
+        started = time.perf_counter()
         # Explicit supplied-text operations bypass history, caches and retrieval.
         task = text_task(req.question, req.context)
         if task and req.image is None:
@@ -2569,10 +2605,8 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
                 started=time.perf_counter()
                 answer,model,ambiguous=await asyncio.wait_for(transform_text(task,app.state.svc.llm,s.general_model),s.request_timeout_s)
                 return ChatResponse(answer=answer,intent="TEXT_TRANSFORMATION",model_used=model,retrieval_source="user_text",contexts=[],conversation_id=req.conversation_id,insufficient_context=bool(ambiguous),response_time_ms=round((time.perf_counter()-started)*1000,1))
-            except (TextProcessingError, LLMError):
-                raise HTTPException(status_code=503,detail="The supplied-text transformation could not be verified. Please retry or clarify the ambiguous fragment.")
-            except asyncio.TimeoutError:
-                raise HTTPException(status_code=504,detail="Text processing timed out. Please retry.")
+            except (TextProcessingError, LLMError, asyncio.TimeoutError):
+                return temporary_response(started, req.conversation_id)
         refusal = request_rejection(req.question, req.context)
         if refusal:
             return ChatResponse(answer=refusal,intent="LANGUAGE_RESTRICTION",model_used="none",retrieval_source="none",response_time_ms=0)
@@ -2586,17 +2620,17 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
                     insufficient_context=insufficient, contexts=[], conversation_id=req.conversation_id)
             req = req.model_copy(update={"history":[h for h in req.history if not request_rejection(str(h.get("content", "")))]})
             result = await asyncio.wait_for(app.state.svc.chat(req), s.request_timeout_s)
-            return result.model_copy(update={"answer":present_answer(result.answer)})
+            return result.model_copy(update={"answer":present_answer(result.answer, supplied_text=result.retrieval_source == "user_passage")})
         except ImageInputError as e:
             raise HTTPException(status_code=422, detail=str(e))
         except VisionError as e:
             raise HTTPException(status_code=503, detail=str(e))
         except LLMError as e:
             log.error("LLM unavailable: %s", e)
-            raise HTTPException(status_code=503, detail="Model server tidak tersedia buat masa ini.")
+            return temporary_response(started, req.conversation_id)
 
         except asyncio.TimeoutError:
-            raise HTTPException(status_code=504, detail="Permintaan mengambil masa terlalu lama. Sila cuba lagi.")
+            return temporary_response(started, req.conversation_id)
 
     @app.get("/api/health")
     async def health():
@@ -2612,7 +2646,8 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
                 "prompt_version": PROMPT_VERSION, "release_build": RELEASE_BUILD, "vllm": vllm_ok, "models": models,
                 "model": s.dbp_model, "collection": s.dbp_collection,
                 "records": svc.dbp_dense.count() if svc.dbp_dense else 0,
-                "capabilities": {"translation": True, "text_processing": True, "jawi": False, "feedback": True, "feedback_comments": True,
+                "budgets": {"request_seconds": s.request_timeout_s, "model_seconds": s.llm_timeout_s},
+                "capabilities": {"verified_feedback": bool(os.environ.get("WATAN_VERIFIED_FEEDBACK_DIR")), "translation": True, "text_processing": True, "jawi": False, "feedback": True, "feedback_comments": True,
                                  "vision": await app.state.vision.ready(), "image_max_bytes": 2_000_000},
                 "dbp_model_loaded": s.dbp_model in models,
                 "retrieval": {"rules": len(svc.rules.rows), "kg_triples": len(svc.kg.rows),
@@ -2682,7 +2717,7 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
             alternate = await svc._validate_generated(q, Generated(raw, used, primary.retrieval_source,
                                       primary.contexts, cacheable=False), route_intent(q), deep=True)
             comparison_type = "answer"
-            if alternate.insufficient or alternate.answer.strip() == primary.answer.strip():
+            if alternate.insufficient or " ".join(clean_body(alternate.answer).split()) == " ".join(clean_body(primary.answer).split()):
                 from api.preferences import presentation_alternative
                 # Preserve every validated claim verbatim; never relax evidence
                 # checks simply to fill the second card. Label style-only pairs.
@@ -2701,7 +2736,8 @@ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
         try:
             return await asyncio.wait_for(generate_pair(), timeout=s.request_timeout_s)
         except (LLMError, asyncio.TimeoutError):
-            raise HTTPException(status_code=503, detail="Perbandingan belum tersedia. Sila cuba lagi.")
+            return {"available": False, "service_status": "temporary_unavailable", "retryable": True,
+                    "detail": "Perbandingan belum tersedia buat sementara. Sila cuba lagi."}
         except (sqlite3.Error, OSError):
             raise HTTPException(status_code=503, detail="Perbandingan tidak dapat disimpan.")
 

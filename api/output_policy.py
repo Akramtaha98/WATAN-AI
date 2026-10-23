@@ -12,7 +12,10 @@ _MALAY_COUNT = re.compile(r'\d+(?:[.,]\d+)*(?:\s+(?:buah|naskhah))?\s+(?:manuskr
 _FOREIGN_START = re.compile(r'^(?:what|why|how|when|where|who|which|please|can you|could you|explain|translate|hello|hi|thanks|thank you|bonjour|comment|pourquoi|hola|como|qué|que es|was ist|bitte)\b',re.I)
 
 
-def clean_body(text: str) -> str:
+def clean_body(text: str, *, supplied_text: bool = False) -> str:
+    from api.post_processor import strip_unverified_references
+    if not supplied_text:
+        text = strip_unverified_references(text)
     text=re.sub(r'<think\b[^>]*>[\s\S]*?(?:</think>|$)','',str(text),flags=re.I)
     text=re.sub(r'\[([^\]]*)\]\([^\n)]*\)',r'\1',text,flags=re.I)
     text=re.sub(r'<https?://[^>]+>|https?://[^\s<>]+|www\.[^\s<>]+','',text,flags=re.I)
@@ -49,8 +52,8 @@ def request_rejection(question: str, context: str | None = None) -> str | None:
     return None
 
 
-def present_answer(text: str) -> str:
-    clean=clean_body(text)
+def present_answer(text: str, *, supplied_text: bool = False) -> str:
+    clean=clean_body(text, supplied_text=supplied_text)
     if _MALAY_COUNT.fullmatch(clean):
         clean = 'Jumlah yang dinyatakan ialah ' + clean.rstrip('.!') + '.'
     return clean if clean and is_malay(clean) else OUTPUT_UNAVAILABLE

@@ -21,7 +21,7 @@ def correction_sentence(question: str) -> str | None:
     if not re.search(r'\b(?:betulkan|semak|sunting|perbetulkan|baiki)\b',question,re.I) or not re.search(r'\b(?:ayat|teks)\b',question,re.I):return None
     quoted=re.findall(r'''['"“‘]([^'"”’]+)['"”’]''',question)
     if len(quoted)==1 and len(quoted[0].split())>=3:return quoted[0]
-    match=re.search(r'\b(?:ayat|teks)(?:\s+ini|\s+berikut)?\s*:\s*(.+)',question,re.I|re.S)
+    match=re.search(r'\b(?:ayat|teks)\b[^:\n]{0,160}:\s*(.+)',question,re.I|re.S)
     return match.group(1).strip() if match else None
 
 
@@ -49,6 +49,11 @@ async def correct_sentence(question: str, sentence: str, evidence: str, llm, mod
             if corrected[:1].islower():corrected=corrected[0].upper()+corrected[1:]
             issues=data['issues']
             if not isinstance(issues,list) or len(issues)>30:raise ValueError('Senarai pembetulan tidak sah')
+            # Known edits carry reviewed grammatical reasons. Discard overlapping
+            # model explanations so a broad combined issue cannot retain a false reason.
+            issues=[i for i in issues if not isinstance(i,dict) or not any(
+                wrong.casefold() in str(i.get('original','')).casefold() or
+                str(i.get('original','')).casefold() in wrong.casefold() for wrong,_,_ in edits)]
             # Complete the explicit orthographic joins before the independent check.
             for wrong,right,why in edits:
                 if wrong.casefold()=='supaya agar' and 'supaya' not in corrected.casefold() and re.search(r'\bagar\b',corrected,re.I):

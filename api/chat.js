@@ -11,6 +11,7 @@ const BACKEND_TIMEOUT_MS = Number(process.env.RAG_TIMEOUT_MS || 50_000);
 const CONV_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 export function mapBackend(d, question, body) {
+  const temporary = d.service_status === "temporary_unavailable";
   const generalAnswer = d.retrieval_source === "general_assistance";
   const limitedAnswer = d.retrieval_source === "source_unavailable";
   const languageAnswer = d.retrieval_source === "language_assistance";
@@ -24,6 +25,7 @@ export function mapBackend(d, question, body) {
     return {
       index: x.index ?? i + 1,
       title: String(x.title || ""),
+      published_at: String(x.published_at || ""), author: String(x.author || ""),
       reference_type: x.reference_type || "direct",
       record_id: x.record_id || "",
       url: String(x.url || ""),
@@ -36,12 +38,13 @@ export function mapBackend(d, question, body) {
   });
   return {
     api_version: "1",
-    answer_mode: imageAnswer ? "image" : passageAnswer ? "reading" : policyAnswer ? "direct" : (languageAnswer || generalAnswer || limitedAnswer) ? "direct" : "research", search_performed: !imageAnswer && !passageAnswer && !policyAnswer && !languageAnswer && !generalAnswer && !limitedAnswer && (sources.length > 0 || !["", "none"].includes(d.retrieval_method || d.retrieval_source || "")),
+    service_status: temporary ? "temporary_unavailable" : "ok", retryable: temporary && d.retryable === true,
+    answer_mode: temporary ? "direct" : imageAnswer ? "image" : passageAnswer ? "reading" : policyAnswer ? "direct" : (languageAnswer || generalAnswer || limitedAnswer) ? "direct" : "research", search_performed: !temporary && !imageAnswer && !passageAnswer && !policyAnswer && !languageAnswer && !generalAnswer && !limitedAnswer && (sources.length > 0 || !["", "none"].includes(d.retrieval_method || d.retrieval_source || "")),
     answer: d.answer,
     question,
     conversation_id: d.conversation_id || (CONV_ID_RE.test(String(body?.conversation_id || "")) ? body.conversation_id : null),
     model: d.model || d.model_used || "",
-    provider: textAnswer ? "isolated-text-processing" : generalAnswer ? "model-general-assistance" : limitedAnswer ? "source-verification-unavailable" : passageAnswer ? "user-provided-context" : languageAnswer ? (String(d.model || d.model_used || "").startsWith("reviewed-") ? "reviewed-language-rules" : "model-language-assistance") : "warisan-rag",
+    provider: temporary ? "temporary-service-unavailable" : textAnswer ? "isolated-text-processing" : generalAnswer ? "model-general-assistance" : limitedAnswer ? "source-verification-unavailable" : passageAnswer ? "user-provided-context" : languageAnswer ? (String(d.model || d.model_used || "").startsWith("reviewed-") ? "reviewed-language-rules" : "model-language-assistance") : "warisan-rag",
     retrieval_method: d.retrieval_method || d.retrieval_source || "",
     cached: Boolean(d.cached),
     cache_similarity: typeof d.cache_similarity === "number" ? d.cache_similarity : null,
@@ -119,7 +122,7 @@ export default async function handler(request, response) {
   const delivery = createDelivery(request, response);
   try {
     const direct = directResponse(request.body);
-    if (direct) return delivery.success(direct);
+    if (direct && !process.env.RAG_BACKEND_URL) return delivery.success(direct);
     const rag = await callRagBackend(request.body, ip);
     if (rag.result) return delivery.success(rag.result);
     if (/^\s*(?:terjemah(?:kan)?|translate|betulkan|sunting|parafrasa(?:kan)?|tulis\s+semula|susun\s+semula|rewrite|rephrase)\b/i.test(String(request.body?.question || ""))) {

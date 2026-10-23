@@ -50,3 +50,16 @@ test('provided context reaches backend even when question matches a direct start
     for (const [key,value] of [['RAG_BACKEND_URL',oldUrl],['GATEWAY_TOKEN',oldToken]]) {if(value===undefined) delete process.env[key];else process.env[key]=value;}
   }
 });
+
+
+test("configured gateway gives approved backend corrections precedence over local starter answers", async () => {
+  const oldFetch=globalThis.fetch, oldUrl=process.env.RAG_BACKEND_URL, oldToken=process.env.GATEWAY_TOKEN;
+  process.env.RAG_BACKEND_URL='https://backend.example';process.env.GATEWAY_TOKEN='test-only';
+  globalThis.fetch=async () => ({ok:true,status:200,json:async()=>({answer:'Pembetulan yang diluluskan.',retrieval_source:'approved_feedback',model_used:'human-verified'})});
+  try {
+    await handler({method:'POST',headers:{'x-forwarded-for':'approved-starter-test'},body:{question:'Apakah fungsi tanda soal?'}}, {status(n){assert.equal(n,200);return this;},json(x){assert.equal(x.answer,'Pembetulan yang diluluskan.');return this;}});
+  } finally {
+    globalThis.fetch=oldFetch;
+    for (const [key,value] of [['RAG_BACKEND_URL',oldUrl],['GATEWAY_TOKEN',oldToken]]) {if(value===undefined) delete process.env[key];else process.env[key]=value;}
+  }
+});

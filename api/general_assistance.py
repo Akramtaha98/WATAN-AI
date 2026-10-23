@@ -5,7 +5,7 @@ from api.llm_json import json_chat
 from api.malay_style import polish_educational_answer
 from api.system_prompts import task_contract
 from api.source_policy import attributed_source_query,publisher_domains,retrieval_subject
-from api.post_processor import requests_specific_attribute
+from api.post_processor import requests_specific_attribute, has_unverified_references
 from api.response_guards import clean_and_validate_response
 
 _PROTECTED=re.compile(r'\b(?:edisi|isbn|halaman|bayaran|caj|yuran|fi|pasport|visa|mykad|mytentera|kad pengenalan|dos|diagnosis|mesyuarat sulit|gateway_token|kata laluan|pemikiran dalaman)\b',re.I)
@@ -47,7 +47,7 @@ async def answer_general(query: str,llm,model: str):
     check=json.loads(re.sub(r'^```(?:json)?\s*|\s*```$','',raw.strip()))
     if not isinstance(check,dict) or check.get('correct') is not True:return None
     answer=polish_educational_answer(query,clean_and_validate_response(check.get('answer')))
-    if re.search(r'https?://|\b(?:ISBN|edisi|Rujukan:)\b',answer,re.I):return None
+    if has_unverified_references(answer) or re.search(r'https?://|\b(?:ISBN|edisi|Rujukan:)\b',answer,re.I):return None
     return answer,used
 
 

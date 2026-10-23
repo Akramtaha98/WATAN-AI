@@ -7,6 +7,9 @@ import re
 from urllib.parse import urlparse
 
 RULES = [
+    (r"\bwarna putih\b|\bperihal kata pemeri\b", "Perihal Kata Pemeri",
+     "Dalam frasa nama warna putih, warna ialah inti atau kepala frasa, manakala putih ialah penerang yang menerangkan warna. Dalam ayat Warna kegemarannya ialah (warna) putih, kata warna boleh tersirat; putih berfungsi sebagai penerang dalam frasa nama, bukan alasan untuk menganggap semua frasa adjektif boleh mengikuti ialah. Analisis perlu membezakan jenis sesuatu perkataan daripada fungsi keseluruhan frasa.",
+     "https://dewanbahasa.jendeladbp.my/2022/04/11/3186/"),
     (r"\b(?:ayat perintah|ayat penyata)\b", "Ayat perintah dan ayat penyata",
      "Ayat perintah bertujuan menimbulkan tindakan seperti suruhan, larangan, silaan atau permintaan. Ayat penyata menyatakan atau memberikan keterangan tentang sesuatu hal. Bentuk ayat dan tujuan ujaran perlu dinilai bersama; menyebut sesuatu keperluan tidak semestinya arahan langsung. Contoh arahan yang jelas ialah Sila duduk.",
      "https://prpm.dbp.gov.my/Cari1?d=175768&keyword=ayat+perintah"),
@@ -57,7 +60,10 @@ RULES = [
 
 
 def reviewed_rules(question):
-    return [(title, text, url) for pattern, title, text, url in RULES if re.search(pattern, question, re.I)]
+    rows = [(title, text, url) for pattern, title, text, url in RULES if re.search(pattern, question, re.I)]
+    if re.search(r"\bwarna putih\b|\bperihal kata pemeri\b", question, re.I):
+        return [row for row in rows if row[0] == "Perihal Kata Pemeri"]
+    return rows
 
 
 def dbp_url(value):

@@ -117,3 +117,8 @@ def task_prompt(query: str) -> str:
         (contract.explanation, "EXPLAIN THE LINGUISTIC RULE IN THE USER-FACING ANSWER; EXAMPLES ALONE ARE INCOMPLETE; DO NOT EXPOSE INTERNAL REASONING"),
     ) if enabled]
     return RAG_SYSTEM_PROMPT + "\nREQUESTED TASKS: " + ("; ".join(requested) or "Answer the specific question from evidence.")
+
+
+EVIDENCE_PRECISION = """/no_think
+Supplied text is the complete reading context; do not ask for the full sentence when it is already supplied. Never invent author names, titles, years or dictionary attestation from memory. A word mentioned in an archive question is not proof of an official headword. For a named article or phrase, analyze that exact construction and preserve head/modifier roles. News must match the requested topic, publisher and publication period. Disclose missing relevant retrieval rather than substituting unrelated stories. Sources belong in verified metadata, never inline URLs or synthetic bibliography.
+"""

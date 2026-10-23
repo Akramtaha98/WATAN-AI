@@ -33,7 +33,7 @@ class VLLMContextualizer:
         return text
 
 
-_QUOTES = re.compile(r'''["“‘'«]([^"”’'»\n]{1,100})["”’'»]''')
+_QUOTES = re.compile(r'''["“‘'«]([^"”’'»\n]{1,2000})["”’'»]''')
 _DEPENDENT = re.compile(
     r"\b(?:untuk setiap satu|bagi setiap satu|yang manakah|yang mana|yang tadi|yang pertama|yang kedua|"
     r"contoh lagi|contoh pula|itu|tersebut|tadi|each one|each of them|that one|those)\b"
@@ -51,6 +51,13 @@ _ALLOWED_REWRITE = _STOP | frozenset('semula lengkap secara kata pemeri bandingk
 def requires_context(query: str) -> bool:
     if not isinstance(query, str):
         raise TypeError("current_query must be text")
+    # Parse supplied targets before interpreting demonstratives as history references.
+    from api.provided_context import passage_task
+    if passage_task(query) is not None:
+        return False
+    correction = re.match(r"^\s*(?:betulkan|semak|sunting|baiki|perbetulkan)\b[^:\n]{0,200}:\s*(.+)$", query, re.I | re.S)
+    if correction and len(re.findall(r"[^\W_]+", correction.group(1))) >= 3:
+        return False
     change = re.match(r"^(?:sekarang[, ]+)?(?:abaikan|lupakan)\s+topik\s+(?:tadi|sebelum ini)[.!?;]\s*(.+)$", query.strip(), re.I)
     if change and not requires_context(change.group(1)):
         return False

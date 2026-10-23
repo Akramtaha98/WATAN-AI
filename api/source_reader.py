@@ -16,6 +16,8 @@ MAX_BYTES=20_000_000
 def allowed_url(url: str) -> bool:
     try:
         u=urlsplit(url);h=(u.hostname or '').lower().rstrip('.')
+        from api.source_policy import wikipedia_article_url
+        if h=='ms.wikipedia.org' and u.path!='/robots.txt' and not wikipedia_article_url(url):return False
         return (u.scheme=='https' and not u.username and not u.password and u.port in (None,443)
             and (h.endswith('.gov.my') or h=='gov.my' or h.endswith('.ukm.my') or h=='ukm.my'
                  or h.endswith('.jendeladbp.my') or h=='jendeladbp.my'
@@ -135,7 +137,19 @@ class SourceReader:
             if status!=200:return None
             title,text=extract(data,headers.get('content-type',''),url)
             if len(text.strip())<40:return None
-            return title,url,text
+            metadata = {}
+            if 'html' in headers.get('content-type',''):
+                page = BeautifulSoup(data, 'html.parser')
+                published = page.select_one('meta[property="article:published_time"], meta[name="datePublished"], meta[name="pubdate"], time[datetime]')
+                if published:
+                    value = published.get('content') or published.get('datetime')
+                    if value:
+                        from datetime import datetime
+                        try:metadata['published_at'] = datetime.fromisoformat(value.replace('Z','+00:00')).isoformat()
+                        except ValueError:pass
+                author = page.select_one('meta[name="author"], meta[property="article:author"]')
+                if author and author.get('content'):metadata['author'] = str(author['content'])[:200]
+            return title,url,text,metadata
         return None
     def _fetch_guarded(self,url: str):
         # wait_for cancels its awaiter, not the native worker: keep the actual
@@ -156,8 +170,8 @@ class SourceReader:
                 self.cache[url]=(time.monotonic(),result)
                 if len(self.cache)>64:self.cache.pop(next(iter(self.cache)))
         if not result:return None
-        title,final,text=result
-        return {'title':title[:200],'url':final,'snippet':relevant_excerpt(text,query),'reference_type':'public_source_excerpt'}
+        title,final,text,metadata=result
+        return {'title':title[:200],'url':final,'snippet':relevant_excerpt(text,query),'reference_type':'public_source_excerpt', **metadata}
 
     async def discover_bernama_title(self,title: str) -> list[dict[str,str]]:
         """Resolve a quoted title through the publisher's public search form."""

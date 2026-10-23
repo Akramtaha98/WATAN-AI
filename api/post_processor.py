@@ -173,6 +173,10 @@ def reviewed_rule_answer(question: str, contexts: Sequence[Mapping[str, object]]
             and str(c.get('id', '')).startswith('reviewed-')]
     if not rows:
         return None
+    from api.source_policy import source_matches_query
+    rows = [c for c in rows if source_matches_query(question, c)]
+    if not rows:
+        return None
     text = authoritative_context(rows)
     # A closed rule can answer spelling/preposition tasks as well as copulas.
     # Do not reuse a generic rule for a new quoted entity or named article that
@@ -180,7 +184,7 @@ def reviewed_rule_answer(question: str, contexts: Sequence[Mapping[str, object]]
     # the task itself, so compare normalized forms for this coverage screen.
     quoted = re.findall(r"['\"‘]([^'\"’\n]{1,160})['\"’]", question)
     compact = lambda value: re.sub(r"[^\w]", "", value.casefold())
-    if any(compact(term) not in compact(text) for term in quoted):
+    if any(compact(term) not in compact(text + " " + " ".join(str(c.get("title", "")) for c in rows)) for term in quoted):
         return None
     # Preserve every exception/wrong-example warning; do not cherry-pick clauses.
     try:
@@ -219,3 +223,25 @@ def complete_official_answer(contexts: Sequence[Mapping[str, object]]) -> str | 
         return validate_and_clean_response(text, authoritative_context(contexts))
     except ResponseValidationError:
         return None
+
+
+_REFERENCE_SECTION = re.compile(r'(?ims)^\s*(?:#{1,6}\s*)?(?:rujukan|bibliografi|references|senarai sumber)\s*:?[ \t]*\n.*$')
+_BIBLIOGRAPHY = re.compile(r"(?im)(?:\b(?:menurut|rujuk|lihat)\s+[^.!?\n]{1,100}\(\s*(?:19|20)\d{2}\s*\)[^.!?\n]*(?:[.!?]|$)|\b(?:buku|karya)\s+['\"“][^'\"”\n]+['\"”][^.!?\n]*(?:[.!?]|$)|^[^\n]{1,100}\(\s*(?:19|20)\d{2}\s*\)\.[^\n]*)")
+
+
+def strip_unverified_references(text: str, metadata=()) -> str:
+    """Drop synthetic bibliography spans, retaining only metadata-attested spans.
+
+    This is a presentation backstop, not proof of factual support. Candidate
+    generation paths separately reject unverified bibliography before review.
+    """
+    text = _REFERENCE_SECTION.sub('', str(text))
+    verified = ' '.join(str(c.get(k, '')) for c in metadata for k in ('title','author','published_at','date','year'))
+    def keep(match):
+        words = re.findall(r'[^\W_]+', match.group().casefold())
+        return match.group() if verified and all(w in verified.casefold() for w in words if w not in {'menurut','rujuk','lihat','buku','karya'}) else ''
+    return _BIBLIOGRAPHY.sub(keep, text).strip()
+
+
+def has_unverified_references(text: str, metadata=()) -> bool:
+    return strip_unverified_references(text, metadata) != text.strip()

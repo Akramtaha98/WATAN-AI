@@ -369,3 +369,21 @@ def test_internal_source_labels_do_not_leak_into_answer_body(suffix):
     result=asyncio.run(synthesize('Jumlah manuskrip?',CONTEXT,model,'m'))
     assert result and result[0]=='Jumlah manuskrip yang disimpan ialah 24.'
     assert result[2][0]['id']=='source-a' and proof_valid('Jumlah manuskrip?',result[0],result[2],result[3])
+
+
+def test_publication_metadata_is_from_page_not_crawl_time():
+    page=b'<html><title>Berita bahasa</title><meta property="article:published_time" content="2026-10-22T09:00:00+08:00"><meta name="author" content="Reporter"><article><p>Program bahasa Melayu melibatkan guru dan pelajar dari sekolah setempat.</p></article></html>'
+    def network(url):return (404,{},b'') if url.endswith('/robots.txt') else (200,{'content-type':'text/html'},page)
+    doc=asyncio.run(SourceReader(network).read('https://bernama.com/bm/am/news.php?id=1','bahasa Melayu'))
+    assert doc['published_at']=='2026-10-22T09:00:00+08:00' and doc['author']=='Reporter'
+    def undated(url):return (404,{},b'') if url.endswith('/robots.txt') else (200,{'content-type':'text/html'},b'<main><p>Program bahasa Melayu melibatkan guru dan pelajar di sekolah setempat.</p></main>')
+    assert 'published_at' not in asyncio.run(SourceReader(undated).read('https://bernama.com/bm/am/news.php?id=2','bahasa Melayu'))
+
+
+@pytest.mark.parametrize('url',['https://ms.wikipedia.org/wiki/Pengguna:Editor/Kotak_pasir','https://ms.wikipedia.org/wiki/User%3AEditor/Sandbox','https://ms.wikipedia.org/wiki/Draf:Artikel','https://ms.wikipedia.org/w/index.php?title=Batik&action=edit'])
+def test_wikipedia_user_draft_and_edit_namespaces_are_not_evidence(url):
+    from api.source_policy import source_matches_query
+    assert not allowed_url(url)
+    assert not source_matches_query('Bandingkan batik menurut Wikipedia.', {'url':url,'title':'Batik','snippet':'Batik.'})
+    assert allowed_url('https://ms.wikipedia.org/wiki/Batik')
+    assert allowed_url('https://ms.wikipedia.org/robots.txt')

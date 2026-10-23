@@ -410,10 +410,10 @@ function Message({ message, translationReady = false, feedbackCommentsReady = fa
         {assistant && message.meta && (
           <>
             <div className="answer-meta">
-              <span><BookMarked size={14} /> {message.meta.retrievalMethod === "user_text" ? "Pemprosesan teks anda" : message.meta.retrievalMethod === "general_assistance" ? "Pengetahuan umum · model" : message.meta.retrievalMethod === "source_unavailable" ? "Pengesahan sumber diperlukan" : message.meta.retrievalMethod === "language_assistance" ? (message.meta.model.startsWith("reviewed-") ? "Semakan bahasa · aturan disemak" : "Analisis bahasa · pengetahuan model") : message.meta.answerMode === "reading" ? "Analisis petikan anda" : message.meta.answerMode === "image" ? "Analisis imej" : message.meta.answerMode === "direct" ? "Tanpa carian" : !message.meta.searchPerformed ? "Makluman" : message.meta.insufficientContext ? "Bukti tidak mencukupi" : "Carian bersumber"}</span>
+              <span><BookMarked size={14} /> {message.meta.serviceStatus === "temporary_unavailable" ? "Perkhidmatan tergendala sementara" : message.meta.retrievalMethod === "user_text" ? "Pemprosesan teks anda" : message.meta.retrievalMethod === "general_assistance" ? "Pengetahuan umum · model" : message.meta.retrievalMethod === "source_unavailable" ? "Pengesahan sumber diperlukan" : message.meta.retrievalMethod === "language_assistance" ? (message.meta.model.startsWith("reviewed-") ? "Semakan bahasa · aturan disemak" : "Analisis bahasa · pengetahuan model") : message.meta.answerMode === "reading" ? "Analisis petikan anda" : message.meta.answerMode === "image" ? "Analisis imej" : message.meta.answerMode === "direct" ? "Tanpa carian" : !message.meta.searchPerformed ? "Makluman" : message.meta.insufficientContext ? "Bukti tidak mencukupi" : "Carian bersumber"}</span>
               <span className={message.meta.fallbackUsed ? "fallback-badge" : message.meta.thinkingMode === "thinking" ? "reasoning-badge" : "direct-badge"}>
                 {message.meta.fallbackUsed ? <Database size={13} /> : message.meta.thinkingMode === "thinking" ? <Sparkles size={13} /> : <Zap size={13} />}
-                {message.meta.answerMode === "reading" ? "Berdasarkan petikan" : message.meta.answerMode === "image" ? "Berdasarkan lampiran" : message.meta.answerMode === "direct" ? "Jawapan langsung" : message.meta.thinkingMode === "thinking" ? "Semakan mendalam" : "Semakan rujukan"}
+                {message.meta.serviceStatus === "temporary_unavailable" ? "Sila cuba lagi" : message.meta.answerMode === "reading" ? "Berdasarkan petikan" : message.meta.answerMode === "image" ? "Berdasarkan lampiran" : message.meta.answerMode === "direct" ? "Jawapan langsung" : message.meta.thinkingMode === "thinking" ? "Semakan mendalam" : "Semakan rujukan"}
               </span>
               {message.meta.topScore !== null && <span title="Padanan petikan, bukan kebarangkalian jawapan betul">Padanan sumber {message.meta.topScore.toFixed(2)}</span>}
               {message.meta.qualityScore !== null && (
@@ -428,8 +428,8 @@ function Message({ message, translationReady = false, feedbackCommentsReady = fa
               )}
             </div>
             {message.meta.answerMode !== "direct" && <SourceList sources={message.meta.sources} />}
-            {translationReady && message.meta.retrievalMethod !== "user_text" && !message.meta.insufficientContext && <SuppliedTextTranslation text={message.content} />}
-            <Feedback message={message} commentsReady={feedbackCommentsReady} />
+            {translationReady && !message.meta.retryable && message.meta.retrievalMethod !== "user_text" && !message.meta.insufficientContext && <SuppliedTextTranslation text={message.content} />}
+            {!message.meta.retryable && <Feedback message={message} commentsReady={feedbackCommentsReady} />}
           </>
         )}
       </div>

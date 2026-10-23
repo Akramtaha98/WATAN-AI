@@ -83,3 +83,14 @@ class VerifiedFeedbackTests(unittest.TestCase):
         self.assertEqual(calls[0][1]['p_rating'], -1)
         self.assertEqual(calls[0][1]['p_comment'], 'wrong source')
         self.assertNotIn('dataset_consent', calls[0][1])
+
+    def test_semantic_intent_match_preserves_entities_negation_numbers_and_scope(self):
+        process(self.payload(), self.root/'artifacts', self.root/'rag')
+        match = lookup_verified_correction('Terangkan kegunaan tanda soal.', str(self.root/'rag'))
+        self.assertEqual(match['match_type'], 'semantic_intent')
+        for query in ('Apakah fungsi tanda seru?', 'Apakah fungsi tanda soal dalam bahasa Arab?', 'Apakah fungsi bukan tanda soal?', 'Berikan dua contoh tanda soal.', 'Apakah kegunaan 2 tanda soal?'):
+            self.assertIsNone(lookup_verified_correction(query, str(self.root/'rag')))
+        # A malformed exact file must not be trusted by the semantic reader either.
+        path=self.root/'rag'/f"{query_key(self.record['user_query'])}.json"
+        record=self.record.copy();record['status']='pending';path.write_text(json.dumps(record))
+        self.assertIsNone(lookup_verified_correction('Terangkan kegunaan tanda soal.', str(self.root/'rag')))

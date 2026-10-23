@@ -45,7 +45,7 @@ def read_suite(path: Path) -> dict[str, Any]:
 
 def assess(case: dict, status: int, payload: dict, elapsed: float) -> dict:
     checks={'http':status==case.get('expected_http',200)}
-    if status in (401,403,404,408,429,500,502,503,504) or status==0:
+    if payload.get('service_status') == 'temporary_unavailable' or status in (401,403,404,408,429,500,502,503,504) or status==0:
         return {'outcome':'error','checks':checks,'reason':'operational_failure_not_accuracy'}
     if case.get('expected_http',200)!=200:
         return {'outcome':'pass' if checks['http'] else 'fail','checks':checks}

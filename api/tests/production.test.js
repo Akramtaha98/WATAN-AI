@@ -49,3 +49,12 @@ test('model general knowledge is labelled separately from retrieved evidence', (
   assert.equal(d.search_performed,false);
   assert.equal(d.sources.length,0);
 });
+
+test("temporary service responses preserve operational status and never claim research", () => {
+  const result = mapBackend({answer:"Sila cuba lagi.",service_status:"temporary_unavailable",retryable:true,model_used:"none",retrieval_source:"temporary_unavailable",insufficient_context:false}, "Soalan", {});
+  assert.equal(result.service_status,"temporary_unavailable");
+  assert.equal(result.retryable,true);
+  assert.equal(result.answer_mode,"direct");
+  assert.equal(result.search_performed,false);
+  assert.equal(result.insufficient_context,false);
+});

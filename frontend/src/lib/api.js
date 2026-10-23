@@ -26,6 +26,8 @@ function normalizeSource(x, i) {
 export function normalizeChatResponse(payload) {
   return {
     answer: hideReasoning(payload?.answer).trim(),
+    serviceStatus: payload?.service_status || "ok",
+    retryable: payload?.retryable === true,
     answerMode: ["direct", "image", "reading"].includes(payload?.answer_mode) ? payload.answer_mode : "research",
     searchPerformed: payload?.search_performed !== false,
     question: String(payload?.question || "").trim(),

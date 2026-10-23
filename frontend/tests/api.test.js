@@ -105,3 +105,10 @@ test("direct and researched answers preserve honest search metadata", () => {
   assert.equal(research.answerMode,"research");
   assert.equal(research.searchPerformed,true);
 });
+
+test("temporary operational responses retain retry status without a false evidence refusal", () => {
+  const result = normalizeChatResponse({answer:"Sila cuba lagi.",service_status:"temporary_unavailable",retryable:true,answer_mode:"direct",search_performed:false,insufficient_context:false});
+  assert.equal(result.serviceStatus,"temporary_unavailable");
+  assert.equal(result.retryable,true);
+  assert.equal(result.insufficientContext,false);
+});

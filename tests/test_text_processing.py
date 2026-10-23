@@ -202,3 +202,20 @@ def test_non_linguistic_reported_speech_is_translated_normally():
     source="Ali berkata, 'Saya tidak hadir pada hari Isnin.'"
     result,_,_=run(TextTask(source,'translate','en'),model_for("Ali said, 'I was not present on Monday.'"))
     assert result=="Ali said, 'I was not present on Monday.'"
+
+
+def test_whole_readable_sentence_ambiguity_gets_one_narrow_retry_not_false_refusal():
+    source='Siti di minta menulis di papan qxz.'
+    model=Model([response(source,[source]),response('Siti diminta menulis.',['di papan qxz.']),'{"supported":true}'])
+    result,_,fragments=run(TextTask(source,'correct'),model)
+    assert 'Siti diminta menulis.' in result and fragments==['di papan qxz.']
+    assert 'whole readable source' in model.calls[1][0]['content']
+
+
+def test_editing_specialist_is_source_only_fallback_after_false_whole_sentence_ambiguity():
+    source='Siti di minta menulis di papan putin.'
+    model=Model([response(source,[source]),response(source,[source]),'{"supported":false}',json.dumps({'corrected_sentence':'Siti diminta menulis di papan putih.','issues':[{'original':'papan putin','correction':'papan putih','explanation':'Pembetulan ejaan.'}]}),'{"correct":true}'])
+    result,_,fragments=run(TextTask(source,'correct'),model)
+    assert result=='Siti diminta menulis di papan putih.' and fragments==[]
+    specialist=json.loads(model.calls[3][1]['content'])
+    assert specialist['sentence']==source and specialist['reference']==''
