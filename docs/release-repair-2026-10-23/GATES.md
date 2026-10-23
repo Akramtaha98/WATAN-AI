@@ -34,8 +34,8 @@ Scope: Repair supplied-text routing, source-specific grammar/news grounding and 
   EXPECT: R5_REPAIR_CHECK_PASS
   EVIDENCE: exit=0; shell=/bin/sh; cwd=/Users/akramtaha/Work/Project/Warisan/tmp/wantan-production-repair; path=a9b4333411f0/29 entries; EXPECT=matched; output-sha256=46c419a3c623e411ae2271c7f63de94a5b4af50b99f8d7b05e9d0fe2b59fd100; output-bytes=1160
 
-- [ ] R6: Rollback-capable H200 API deployment and CPU-only artifact worker activation are verified, preserving model and tunnel processes
-  EVIDENCE: pending
+- [x] R6: Rollback-capable H200 API deployment and CPU-only artifact worker activation are verified, preserving model and tunnel processes
+  EVIDENCE: H200 final build ready; budgets 15/10s; 19 deployed file hashes match tested source; CPU-only worker PID 1579788 and Supabase claim RPC verified; vLLM PID 3362249 and tunnel PID 2193400 unchanged. Rollback exercised on preflight failure; final snapshot evidence-repair-20261023-113925. See VALIDATION.md and local state.json.
 
-- [ ] R7: Live failed-case controls, bounded latency, source guards and isolated verified-overlay publication/lookup are retested with an honest report
-  EVIDENCE: pending
+- [x] R7: Live failed-case controls, bounded latency, source guards and isolated verified-overlay publication/lookup are retested with an honest report
+  EVIDENCE: All 10 targeted live screens passed with no operational fallback; median 1.064s/max 6.067s. Public repaired correction/article 200, updated UI bundle, admin HTML 200 and anonymous inbox 401. Isolated approved publication-to-service integration and negative controls passed in R4; real reviews remain pending. Current-news evidence limitation and factual-review limits recorded in VALIDATION.md.
