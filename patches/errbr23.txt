@@ -1,0 +1,9 @@
+        if not _its and _ERR_CUE.search(req.question or "") and _re_c.search(r"\b(?:ejaan|imbuhan|tatabahasa)\b|\b(?:satu|dua|tiga|empat|lima|\d+)\s+kesalahan\b", req.question or "", _re_c.I):
+            _pt = _qm.group(1) if _qm else ""
+            if not _pt:
+                _pm = _re_c.search(r"petikan\s*:\s*(.+)$", req.question or "", _re_c.I | _re_c.S)
+                _pt = _pm.group(1).strip() if _pm else ((req.question or "").split(":", 1)[1].strip() if ":" in (req.question or "") else "")
+            if len(_pt) >= 20:
+                _eo2 = _err_report([("", _pt)], req.question or "")
+                if _eo2:
+                    return ChatResponse(answer=_eo2, intent="LANGUAGE_EVALUATION", model_used="rule-based", retrieval_source="user_text", response_time_ms=0)

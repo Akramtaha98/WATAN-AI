@@ -1,0 +1,7 @@
+    for m in _re_c.finditer(r"\bmemper(besar|kecil|luas|banyak|cepat|baik|lebar|panjang|pendek)kan\b", sent, _re_c.I):
+        imb.append((m.group(0), 'memper' + m.group(1), 'memper- + kata adjektif tidak memerlukan akhiran -kan'))
+    for m in _re_c.finditer(r"\bkerja\s+sama\b", sent, _re_c.I):
+        eja.append((m.group(0), 'Kerjasama' if m.group(0)[0].isupper() else 'kerjasama', 'kata majmuk mantap ditulis satu perkataan'))
+    for m in _re_c.finditer(r"\btempuh\b(?=\s+(?:masa|perkhidmatan|jawatan|tahun|bulan|minggu|hari|tertentu|kontrak|sah|pinjaman|pengajian|waktu|bayaran))", sent, _re_c.I):
+        eja.append((m.group(0), 'Tempoh' if m.group(0)[0].isupper() else 'tempoh', 'tempoh (jangka masa) ialah ejaan yang betul; tempuh bermaksud melalui atau menghadapi'))
+    return imb, eja

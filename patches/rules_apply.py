@@ -1,0 +1,3 @@
+from api.system_prompts import WATAN_RULES as _WATAN_RULES
+GENERAL_SYSTEM = GENERAL_SYSTEM + "\n\n" + _WATAN_RULES
+WEB_SYSTEM = WEB_SYSTEM + "\n\n" + _WATAN_RULES

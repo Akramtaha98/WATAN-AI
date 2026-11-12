@@ -1,0 +1,7 @@
+    if kind is None:
+        return None
+    if kind == 'negadj':
+        head0 = '(%d) Ayat asal: %s\nStatus: ' % (n, sent)
+        if word == 'adalah':
+            return head0 + "Betul\nPembetulan minimum: Tiada pembetulan\nJustifikasi: Frasa selepas 'adalah' ialah '%s', iaitu frasa adjektif yang dinafikan. Mengikut panduan DBP, binaan 'adalah tidak' + frasa adjektif dibenarkan, walaupun membuang 'adalah' juga diterima." % tail
+        return head0 + "Perlu dibetulkan\nPembetulan minimum: %s adalah %s\nJustifikasi: Frasa selepas 'ialah' ialah '%s', iaitu frasa adjektif yang dinafikan. 'ialah' hanya digunakan di hadapan frasa nama; di hadapan frasa adjektif gunakan 'adalah' (membuang kata pemeri juga diterima)." % (before, rest, tail)

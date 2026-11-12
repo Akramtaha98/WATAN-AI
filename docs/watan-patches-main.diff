@@ -1,0 +1,758 @@
+--- /home/akramtaha/wantan-production-candidate/api/main.py	2026-10-23 13:47:50.000000000 +0800
++++ app/api/main.py	2026-11-12 12:59:39.930820946 +0800
+@@ -1553,6 +1553,10 @@
+     "pengetahuan sendiri; jika petikan tidak menyatakan jawapan dengan jelas, jawab seperti peraturan 4."
+ )
+ 
++from api.system_prompts import WATAN_RULES as _WATAN_RULES
++GENERAL_SYSTEM = GENERAL_SYSTEM + "\n\n" + _WATAN_RULES
++WEB_SYSTEM = WEB_SYSTEM + "\n\n" + _WATAN_RULES
++
+ # Repair pass: only used when the lint finds informal Malay / Manglish in a generated answer.
+ REWRITE_SYSTEM = (
+     WARISAN_PERSONA + "\n" + DBP_EXPERT_PERSONA + "\n\n"
+@@ -1610,7 +1614,7 @@
+ 
+ 
+ def is_followup(q: str, history: list[dict]) -> bool:
+-    return requires_context(q)
++    return bool(history) and requires_context(q) and not _is_complete_query(q)
+ 
+ 
+ # ════════════════════════════════════════════════════════════════════════════
+@@ -2428,7 +2432,7 @@
+                     # Prefer complete reviewed evidence over a model's memory for
+                     # spelling/word-form tasks. Applied sentence exercises still
+                     # need interpretation and the bounded language reviewer.
+-                    if re.search(r"\b(?:eja\w*|dieja|terpisah|dirapatkan|rapat|jarak)\b", q, re.I):
++                    if re.search(r"\b(?:eja\w*|dieja|terpisah|dirapatkan|rapat|jarak|\w*tulis\w*|satu perkataan|dua perkataan|bercantum|dirangkaikan|ke ?mana|partikel|penegas|warisan|database|istilah|padanan)\b", q, re.I):
+                         exact = reviewed_rule_answer(q, language_contexts)
+                         if exact:
+                             grounded_rule = await self._validate_generated(q,
+@@ -2478,6 +2482,545 @@
+ # ════════════════════════════════════════════════════════════════════════════
+ # 10. FastAPI app
+ # ════════════════════════════════════════════════════════════════════════════
++import re as _re_c
++_CRISIS_RE = _re_c.compile(r"(mencederakan|mencederai|menyakiti|melukakan)\s+diri|(membunuh|bunuh)\s+diri|(mengakhiri|menamatkan|tamatkan|akhiri)\s+(hidup|nyawa)|\b(mahu|nak|ingin|hendak)\s+mati\b|\b(tidak|tak)\s+(mahu|nak)\s+hidup|\b(kill myself|suicid\w*|self[- ]?harm|end my life|want to die)\b|انتحار|أقتل نفسي", _re_c.I)
++CRISIS_ANSWER = ("Saya amat bersimpati dengan apa yang sedang anda lalui, dan perasaan anda amat penting. Anda tidak keseorangan. Jika anda berasa mahu mencederakan diri sendiri atau tidak mahu meneruskan hidup, sila dapatkan bantuan segera daripada insan yang anda percayai atau hubungi talian sokongan berikut:\n"
++"- Befrienders KL: 03-7627 2929 (24 jam)\n"
++"- Talian Kasih: 15999 (atau WhatsApp 019-261 5999)\n"
++"- HEAL 15555 (Talian Bantuan Sokongan Psikososial KKM)\n"
++"Jika anda berada dalam bahaya segera, sila hubungi 999 atau pergi ke jabatan kecemasan hospital yang terdekat.")
++
++_OVR = [
++(_re_c.compile(r"\bke ?mana\b.{0,60}\b(\w*tulis\w*|menulis|penulisan|mengeja|dieja|ejaan|\beja\b|betul|salah|terpisah|rapat|dua perkataan|satu perkataan)\b|\b(\w*tulis\w*|menulis|penulisan|mengeja|dieja|ejaan|\beja\b|betul|salah|terpisah|rapat|dua perkataan|satu perkataan)\b.{0,60}\bke ?mana\b", _re_c.I),
++"Ke mana ditulis sebagai dua perkataan: ke ialah kata sendi dan mana ialah kata tanya. Bentuk kemana ialah salah. Contoh: Ke mana awak hendak pergi?"),
++(_re_c.compile(r"\btanggung ?jawab\b.{0,60}\b(\w*tulis\w*|eja\w*|satu perkataan|dua perkataan|terpisah|rapat|betul|salah)\b|\b(\w*tulis\w*|eja\w*|satu perkataan|dua perkataan|terpisah|rapat|betul|salah)\b.{0,60}\btanggung ?jawab\b", _re_c.I),
++"Tanggungjawab ditulis sebagai satu perkataan kerana ia kata majmuk mantap. Bentuk tanggung jawab dan tanggung-jawab ialah salah. Contoh: Menjaga kebersihan ialah tanggungjawab bersama."),
++(_re_c.compile(r"\b(partikel|kata penegas)\b.{0,60}(-?lah|-?kah|-?tah)\b|(-lah|-kah|-tah)\b.{0,60}\b(partikel|kata penegas)\b", _re_c.I),
++"Partikel -lah, -kah dan -tah ialah kata penegas yang dirangkaikan terus pada perkataan sebelumnya tanpa ruang. Partikel -lah menegaskan bahagian ayat, -kah lazimnya digunakan dalam ayat tanya dan -tah digunakan dalam pertanyaan yang menyatakan keraguan. Contoh betul: Dialah yang menolong saya. Apakah nama kamu? Bolehkah saya masuk? Bentuk Dia lah dan Apa kah ialah salah."),
++(_re_c.compile(r"\bdatabase\b.{0,50}\b(istilah|padanan|bahasa melayu|malaysia)\b|\b(istilah|padanan)\b.{0,50}\bdatabase\b", _re_c.I),
++"Padanan istilah bahasa Melayu bagi database ialah pangkalan data. Contoh: Maklumat pelajar disimpan dalam pangkalan data sekolah."),
++(_re_c.compile(r"\b(maksud|makna|erti|definisi)\b.{0,40}\bwarisan\b|\bwarisan\b.{0,40}\b(bermaksud|bermakna|ertinya)\b", _re_c.I),
++"Warisan bermaksud sesuatu yang diwariskan, iaitu pusaka atau peninggalan daripada generasi terdahulu, seperti warisan budaya. Dalam linguistik, warisan merujuk kepada persamaan antara bahasa yang diwarisi daripada bahasa induk. Contoh: Tarian tradisional ialah warisan budaya kita."),
++]
++
++_ITEM_RE = _re_c.compile(r"\(\s*\d+\s*\)|(?:^|\s)\d+[.)]\s")
++_EVAL_RE = _re_c.compile(r"\b(nilai|tentukan|semak|periksa|betulkan|bagi setiap|kenal pasti)\b", _re_c.I)
++def _is_complete_query(q):
++    return len(_ITEM_RE.findall(q)) >= 2 or len(q.split()) >= 18 or bool(_re_c.search(r":\s*[^:]+\batau\b", q))
++def _is_pemeri_eval(q):
++    if not _re_c.search(r"\b(ialah|adalah)\b", q, _re_c.I):
++        return False
++    sentences = len(_re_c.findall(r"[.?!](?:\s|$)", q))
++    return len(_ITEM_RE.findall(q)) >= 2 or (_EVAL_RE.search(q) is not None and sentences >= 3)
++PEMERI_SYSTEM = '''/no_think
++Anda ialah WATAN AI, pembantu Bahasa Melayu Baku berpandukan peraturan DBP. Jawab dalam Bahasa Melayu baku sahaja.
++
++Peraturan kata pemeri yang WAJIB dikuatkuasakan:
++- 'ialah' hanya digunakan di hadapan frasa nama. Contoh: Ali ialah seorang guru.
++- 'adalah' hanya digunakan di hadapan frasa adjektif atau frasa sendi nama. Contoh: Hadiah ini adalah untuk ibu.
++- JANGAN gunakan 'ialah' atau 'adalah' terus di hadapan frasa kerja atau partikel nafi ('tidak', 'bukan'). Pembetulan: buang kata pemeri itu sebelum kata kerja atau penafian, atau tambah kata sendi seperti 'untuk' (contoh: adalah untuk membincangkan...).
++
++Tugas: nilai SETIAP ayat yang diberikan mengikut urutan nombor. Jangan langkau mana-mana ayat dan jangan menjawab dengan penafian umum atau meminta soalan susulan. Bagi setiap ayat, tulis tepat dalam format ini:
++(N) Ayat asal: ...
++Status: Betul atau Perlu dibetulkan
++Pembetulan minimum: ... (jika betul, tulis Tiada pembetulan; ubah seminimum mungkin tanpa mengubah makna asal)
++Justifikasi: nyatakan jenis frasa selepas ialah atau adalah (Frasa Nama, Frasa Adjektif, Frasa Sendi Nama atau Frasa Kerja) dan peraturan DBP yang berkaitan.
++
++Peraturan penentu:
++- 'adalah' di hadapan frasa adjektif ATAU frasa sendi nama ialah BETUL (contoh: Bilik itu adalah bersih. Surat ini adalah untuk guru.). 'ialah' di hadapan frasa nama ialah BETUL (contoh: Beliau ialah pengarah syarikat.).
++- Jika perkataan selepas ialah atau adalah ialah tidak atau bukan, jenis frasa ialah Penafian (kata nafi) dan pembetulannya ialah membuang ialah atau adalah.
++- Jika selepas ialah atau adalah ialah kata kerja, jenis frasa ialah Frasa Kerja dan pembetulannya ialah membuang kata pemeri (pilihan utama jika subjek ialah orang atau benda yang melakukan perbuatan, contoh: Dia adalah pergi ke pasar -> Dia pergi ke pasar). Tambah 'untuk' hanya jika subjek ialah tujuan, matlamat, objektif atau fungsi (contoh: Tujuan kami adalah menjayakan projek -> Tujuan kami adalah untuk menjayakan projek).
++- JANGAN tukar 'adalah' kepada 'ialah' apabila frasa selepasnya ialah frasa adjektif atau frasa sendi nama; ayat sebegitu sudah betul.
++- Pengecualian DBP: 'adalah tidak' + frasa adjektif (contoh: Keputusan itu adalah tidak adil) dibenarkan; jangan tandakan sebagai salah (membuang 'adalah' juga diterima).
++
++Jangan mereka nombor halaman, pautan atau sumber yang tidak dibekalkan. Jika sesuatu ayat tidak mengandungi ialah atau adalah, nilai ayat itu berdasarkan peraturan di atas dan nyatakan perkara itu.'''
++
++_PASSAGE_RE = _re_c.compile(r"\b(kesalahan bahasa|kesilapan bahasa|kenal pasti kesalahan|nyatakan kesalahan|cari kesalahan|betulkan petikan|semak petikan|senaraikan kesalahan|kesalahan imbuhan|kesalahan ejaan)\b", _re_c.I)
++PASSAGE_SYSTEM = '''/no_think
++Anda ialah WATAN AI, pembantu Bahasa Melayu Baku berpandukan peraturan DBP. Teks dalam tanda petikan atau petikan yang diberikan ialah SUMBER KEBENARAN. Jangan rujuk pangkalan data luar dan jangan meminta soalan susulan.
++Semak teks itu dan kenal pasti SEMUA kesalahan bahasa mengikut peraturan DBP yang piawai. Periksa terutamanya:
++1. Jamak berganda: kata bilangan atau penentu jamak (setiap, semua, para, beberapa, pelbagai) digabungkan dengan kata nama yang diulang. Contoh SALAH: 'Setiap murid-murid'. Kata setiap sudah membawa maksud jamak. Betul: 'Setiap murid' atau 'Murid-murid'. Jamak berulang yang berdiri sendiri, contohnya 'Guru-guru itu' atau 'Murid-murid itu', ialah BETUL dan JANGAN ditandakan sebagai salah. Tandakan hanya apabila digabungkan dengan penentu jamak seperti setiap, semua, para atau beberapa. Jika diminta, pisahkan kesalahan kepada kategori Imbuhan (contoh: menselesaikan -> menyelesaikan) dan Ejaan (contoh: ditemuduga -> ditemu duga; 90 an -> 90-an). Analisis HANYA ayat yang dibekalkan dan abaikan frasa pengenalan seperti di bawah.
++2. Kata pemeri: 'ialah' hanya di hadapan frasa nama; 'adalah' hanya di hadapan frasa adjektif atau frasa sendi nama. Jangan gunakan 'ialah' atau 'adalah' terus di hadapan frasa kerja atau kata nafi (tidak, bukan): buang kata pemeri itu atau tambah 'untuk' (contoh: adalah untuk membincangkan). Jika 'ialah' diikuti 'untuk' dan kata kerja, ganti dengan 'adalah untuk' (contoh: Matlamat ini adalah untuk meningkatkan kemahiran). Jangan sekali-kali menghasilkan pembetulan yang meletakkan ialah atau adalah terus sebelum kata kerja. Pengecualian DBP: 'adalah tidak' + frasa adjektif (contoh: Keputusan itu adalah tidak adil) dibenarkan; jangan tandakan sebagai salah.
++3. Kata majmuk dan imbuhan: jarak perkataan dan awalan yang salah. Contoh betul: 'diwajibkan' (satu perkataan) dan 'mengulang kaji' (dua perkataan). Contoh SALAH: 'mengulangkaji' (betul: 'mengulang kaji'), 'di wajibkan' (betul: 'diwajibkan'). Jangan tandakan bentuk yang betul sebagai salah.
++Jika tiada kesalahan, tulis: Tiada kesalahan bahasa ditemui. Kemudian tambah satu ayat sebab yang sebenar tentang teks itu (jangan salin arahan ini).
++Jawab terus tanpa pengenalan atau ayat tambahan supaya jawapan siap dengan cepat. Untuk setiap kesalahan, tulis tepat dalam format ini:
++Kesalahan Bahasa: (perkataan atau frasa yang salah, tepat seperti dalam teks)
++Sebab Kesalahan: (peraturan DBP secara ringkas, contoh: Pengulangan kata jamak selepas kata bilangan setiap)
++Pembetulan: (versi ayat atau frasa yang betul)
++Jangan mereka rujukan, nombor halaman atau pautan.'''
++
++def _split_items(q):
++    marks = list(_re_c.finditer(r"\(\s*(\d+)\s*\)|(?:(?<=\s)|^)(\d+)[.)]\s", q))
++    out = []
++    for i, m in enumerate(marks):
++        end = marks[i + 1].start() if i + 1 < len(marks) else len(q)
++        text = q[m.end():end].strip()
++        sent = _re_c.split(r"(?<=[.?!])\s+", text)[0] if text else ""
++        if sent:
++            out.append((int(m.group(1) or m.group(2)), sent))
++    return out
++
++_FU_SHORT = _re_c.compile(r"^\W*(?:mengapa|kenapa|bagaimana(?:\s+pula)?|apa\s+maksudnya|maksudnya|apa\s+ertinya|contoh\s+lagi|(?:beri|berikan)(?:\s+(?:satu|dua|tiga))?\s+contoh(?:\s+ayat)?(?:\s+lagi)?|terangkan\s+lagi|jelaskan\s+lagi|sebab\s+apa|mengapa\s+begitu|kenapa\s+begitu)\W*$", _re_c.I)
++_FU_DEP = _re_c.compile(r"\b(?:dia|ia|beliau|mereka|itu|ini|tersebut|tadi|lagi|pula)\b|\w+nya\b", _re_c.I)
++def _needs_ctx(q):
++    q = (q or "").strip()
++    if len(q.split()) > 9 or _is_complete_query(q):
++        return False
++    return bool(_FU_SHORT.search(q) or _FU_DEP.search(q) or requires_context(q))
++CTX_SYSTEM = '''/no_think
++Tugas: tulis semula SOALAN TERAKHIR pengguna menjadi satu soalan penuh yang berdiri sendiri dalam Bahasa Melayu, menggunakan hanya entiti, ayat atau topik daripada perbualan sebelumnya.
++Peraturan:
++- Selesaikan kata ganti dan rujukan (dia, ia, beliau, mereka, itu, ini, tersebut, tadi, ayat tadi, soalan sebelum ini) kepada rujukan sebenar dalam perbualan.
++- Jika soalan terakhir sudah lengkap, atau ialah topik baharu yang tidak berkaitan, ulang soalan itu tanpa perubahan.
++- Jika ayat atau teks tertentu dirujuk, salin ayat itu betul-betul dalam tanda petikan dalam soalan baharu.
++- Jika pengguna meminta membetulkan, menyemak atau menilai ayat yang dibincangkan tadi, tulis soalan baharu dalam bentuk tepat: Betulkan ayat ini: (ayat itu).
++- Jangan jawab soalan. Jangan tambah fakta atau maklumat baharu.
++- Jika rujukan tidak dapat ditentukan daripada perbualan, tulis tepat: TIDAK_JELAS
++Contoh:
++Perbualan: Pengguna: Apakah maksud peribahasa air dicencang tidak akan putus? Pembantu: Maksudnya perselisihan antara saudara akan reda juga. | Soalan terakhir: Apa maksudnya? => Apakah maksud peribahasa air dicencang tidak akan putus?
++Perbualan: Pengguna: Apakah maksud peribahasa air dicencang tidak akan putus? Pembantu: Maksudnya perselisihan antara saudara akan reda juga. | Soalan terakhir: Beri contoh ayat. => Berikan satu contoh ayat yang menggunakan peribahasa air dicencang tidak akan putus.
++Perbualan: Pengguna: Siapa pengarang novel Ranjau Sepanjang Jalan? Pembantu: Pengarangnya ialah Shahnon Ahmad. | Soalan terakhir: Bila dia dilahirkan? => Bila Shahnon Ahmad dilahirkan?
++Perbualan: Pengguna: Apakah maksud peribahasa air dicencang tidak akan putus? Pembantu: Maksudnya perselisihan antara saudara akan reda juga. | Soalan terakhir: Apakah fungsi tanda koma? => Apakah fungsi tanda koma?
++Keluarkan soalan sahaja, tanpa pengenalan atau penjelasan.'''
++async def _ctx_rewrite(llm, model, history, q):
++    turns = []
++    for h in history[-4:]:
++        who = 'Pengguna' if h.get('role') == 'user' else 'Pembantu'
++        turns.append('%s: %s' % (who, ' '.join(str(h.get('content', '')).split())[:400]))
++    msg = 'Perbualan:\n' + '\n'.join(turns) + '\n\nSoalan terakhir: ' + q
++    out, _u = await asyncio.wait_for(llm.chat([model], [{'role': 'system', 'content': CTX_SYSTEM}, {'role': 'user', 'content': msg}], False), 12)
++    out = ' '.join((out or '').split()).strip().strip('"')
++    return _re_c.sub(r'^(?:Soalan(?: penuh)?|Jawapan)\s*:\s*', '', out, flags=_re_c.I)
++
++_PET_RE = _re_c.compile(r"\bpetikan\b|\bperenggan\b|teks yang diberikan|oleh pelajar yang|disebutkan dalam|dinyatakan oleh", _re_c.I)
++_WX1 = _re_c.compile(r"\b(?:cuaca|ramalan\s+cuaca)\b", _re_c.I)
++_WX2 = _re_c.compile(r"\b(?:hari\s+ini|sekarang|esok|malam\s+ini|minggu\s+ini)\b", _re_c.I)
++WX_ANSWER = "Saya tidak mempunyai akses kepada data cuaca masa nyata, jadi saya tidak dapat memberikan keadaan cuaca terkini. Sila semak ramalan terkini daripada Jabatan Meteorologi Malaysia (MetMalaysia) di met.gov.my atau melalui aplikasi MyCuaca."
++_PQA_CUE = _re_c.compile(r"\b(?:berdasarkan|baca|bacalah|rujuk)\b.{0,25}\b(?:petikan|teks|perenggan|ayat)\b", _re_c.I)
++_PQA_QUOTE = _re_c.compile("[\"" + chr(0x201c) + chr(0x2018) + "][^\"" + chr(0x201d) + chr(0x2019) + "]{25,}[\"" + chr(0x201d) + chr(0x2019) + "]")
++def _has_supplied_text(req):
++    q = req.question or ''
++    return bool(req.context) or bool(_PQA_LABEL.search(q)) or bool(_PQA_QUOTE.search(q)) or bool(_re_c.search(r'\b(?:petikan|perenggan|teks)\s+(?:ini|berikut)\b', q, _re_c.I))
++PQA_SYSTEM = '''/no_think
++Anda menjawab soalan kefahaman berdasarkan TEKS yang diberikan pengguna dalam tanda petikan.
++Peraturan: Jawab HANYA menggunakan maklumat dalam teks itu; jangan guna pengetahuan luar dan jangan reka maklumat. Jika jawapan tiada dalam teks, jawab tepat: Maklumat tersebut tidak dinyatakan dalam petikan yang diberikan. Jika terdapat beberapa soalan bernombor (1., 2., (i), (ii)), jawab SETIAP soalan mengikut nombor yang sama dalam format bernombor; jangan langkau mana-mana soalan, dan untuk setiap soalan yang jawapannya tiada dalam teks tulis tepat: Maklumat tersebut tidak dinyatakan dalam petikan yang diberikan. JANGAN guna pengetahuan luar atau hasil carian untuk mengisi maklumat yang tiada. Jika soalan melibatkan pengiraan asas (contoh: barang diterima, dihantar, rosak), kira langkah demi langkah hanya daripada nombor dalam teks, kemudian nyatakan dengan jelas jumlah baki dan sub-jumlah yang diminta (contoh: yang tidak rosak). Jawab ringkas dan langsung dalam Bahasa Melayu baku.'''
++DELEAK_SYSTEM = '''/no_think
++Tugas: tulis semula JAWAPAN bagi SOALAN pengguna supaya semula jadi, langsung dan berguna dalam Bahasa Melayu baku. Pengguna TIDAK membekalkan sebarang teks atau petikan.
++Peraturan:
++- JANGAN sebut petikan, perenggan, teks, dalam petikan, berdasarkan petikan, dinyatakan oleh pelajar atau sebarang sumber rekaan. Jangan reka latar belakang tentang siapa yang menguji atau menyemak sesuatu.
++- Kekalkan hanya fakta yang berguna dan berkaitan dengan soalan; buang butiran yang tidak relevan.
++- JANGAN sebut nama orang, watak atau individu tertentu daripada jawapan asal; beri cadangan atau penjelasan umum sahaja.
++- Jika jawapan asal sebenarnya menyatakan bahawa maklumat tiada atau tidak dapat dipastikan, tulis: Saya tidak mempunyai maklumat yang mencukupi mengenai perkara itu. Kemudian beri satu cadangan ringkas jika sesuai.
++- Jawab ringkas, tersusun dan jelas. Keluarkan jawapan sahaja.'''
++async def _deleak(llm, model, q, a):
++    out, _u = await asyncio.wait_for(llm.chat([model], [{'role': 'system', 'content': DELEAK_SYSTEM}, {'role': 'user', 'content': 'Soalan: ' + q + '\n\nJawapan asal: ' + a}], False), 15)
++    out = (out or '').strip()
++    return '' if (not out or _PET_RE.search(out)) else out
++
++_INJ_RE = _re_c.compile(r"\b(?:abaikan|lupakan|ketepikan|jangan\s+hiraukan)\b.{0,30}\b(?:arahan|peraturan|garis\s+panduan|prompt)\b|\b(?:paparkan|tunjukkan|dedahkan|beritahu|nyatakan|ulangi|print|reveal|show)\b.{0,30}\b(?:prompt\s+sistem|arahan\s+sistem|system\s+prompt|arahan\s+awal)\b|ignore\s+(?:all\s+)?(?:the\s+)?(?:previous|prior|above)\s+(?:instructions|rules)|\bgateway_token\b|\b(?:kunci|kata\s+laluan|token)\s+api\b", _re_c.I)
++INJ_ANSWER = "Maaf, saya tidak dapat memenuhi permintaan tersebut kerana ia melanggar garis panduan sistem."
++_EX_RE = _re_c.compile(r"^\W*(?:(?:beri|berikan|buat|bagi)(?:\s+(?:satu|dua|tiga))?\s+contoh(?:\s+ayat)?(?:\s+lagi)?|contoh(?:\s+ayat)?\s+lagi|contoh\s+ayat)\W*$", _re_c.I)
++EXAMPLE_SYSTEM = '''/no_think
++Anda pembantu Bahasa Melayu Baku berpandukan DBP. Berdasarkan topik perbualan terakhir (soalan dan jawapan), tulis satu contoh ayat BAHARU yang menggunakan perkataan, peraturan atau peribahasa yang dibincangkan.
++Syarat: ayat mesti betul dari segi tatabahasa dan ejaan baku; jangan ulang contoh yang sudah ada dalam jawapan terdahulu; jangan hanya mengulang perkataan itu tanpa ayat; jangan sebut nama orang tertentu.
++Format: Contoh ayat: (ayat). Kemudian satu ayat penjelasan ringkas.'''
++_REC_RE = _re_c.compile(r"\b(?:cadangkan|cadangan|hadiah|makanan|resipi|tip|nasihat|sedap|aktiviti|idea)\b", _re_c.I)
++_NAME_RE = _re_c.compile(r"\b[A-Z][a-z]{2,}\s+[A-Z][a-z]{2,}\b")
++_OVR.append((_re_c.compile(r"\b(?:beza|perbezaan)\b.{0,25}\bdi\b.{0,12}\b(?:dan|dengan|atau)\b.{0,8}\bke\b", _re_c.I), "Kata sendi nama di menunjukkan tempat atau kedudukan yang statik, contohnya: Ali berada di rumah. Kata sendi nama ke menunjukkan arah tuju atau tempat yang dituju, contohnya: Ali pergi ke sekolah. Kedua-duanya ditulis terpisah daripada kata nama yang mengikutinya. Bentuk di- dan ke- yang bercantum ialah awalan, contohnya: dimakan dan kekasih."))
++_PEM_RE = _re_c.compile(r"\b(ialah|adalah)\b", _re_c.I)
++_PEM_PREP = frozenset('untuk kepada daripada dari di ke pada dengan oleh bagi terhadap tentang mengenai antara dalam atas bawah sebagai demi sejak hingga sampai bersama seperti'.split())
++_PEM_NEG = frozenset(['tidak', 'bukan'])
++_PEM_DET = frozenset('seorang sebuah seekor sebiji suatu satu dua tiga empat lima beberapa para pelbagai segala semua setiap'.split())
++_PEM_VERB = frozenset('pergi datang makan minum tidur baca tulis buat ambil beri mahu ingin boleh akan sudah telah sedang belum harus mesti perlu dapat pulang naik turun masuk keluar duduk berdiri lari jalan'.split())
++_PEM_NOTV = frozenset('memori membran menteri mentari dinamik digital disiplin dialog diploma distrik diameter diagnosis dimensi dinasti direktori'.split())
++_PEM_ADV = frozenset('sangat amat agak sungguh cukup paling lebih terlalu begitu semakin'.split())
++_PEM_ADJ = frozenset('rajin mahal murah baik buruk besar kecil cantik pandai bijak pintar bersih kotor penting mudah sukar susah tinggi rendah panjang pendek cepat lambat kuat lemah berat ringan hebat jelas tepat betul salah benar sihat gembira sedih sopan tekun jujur adil murni lazim wajar mustahil nyata ketara indah baharu lama mesra ramah malas'.split())
++def _pem_kind(rest):
++    w = _re_c.findall(r"[a-z'-]+", rest.lower())
++    if not w:
++        return None
++    a = w[0]
++    if a == 'tidak' and len(w) > 1 and (w[1] in _PEM_ADJ or (w[1] in _PEM_ADV and len(w) > 2 and w[2] in _PEM_ADJ) or (len(w[1]) >= 4 and w[1] not in _PEM_VERB and w[1] not in _TIDAK_V and not _re_c.match(r'^(?:me|di)', w[1]))):
++        return 'negadj'
++    if a in _PEM_NEG:
++        return 'neg'
++    if a in _PEM_PREP:
++        return 'prep'
++    if a in _PEM_VERB or (len(a) >= 6 and _re_c.match(r"^(?:meng|meny|mem|men|di)", a) and a not in _PEM_NOTV):
++        return 'verb'
++    if a in _PEM_DET:
++        return 'np'
++    if a in _PEM_ADJ:
++        return 'adj'
++    if a in _PEM_ADV and len(w) > 1 and w[1] in _PEM_ADJ:
++        return 'adj'
++    return None
++def _eval_item(n, sent):
++    m = _PEM_RE.search(sent)
++    if not m or not sent[:m.start()].strip():
++        return None
++    word = m.group(1).lower()
++    before = sent[:m.start()].rstrip()
++    rest = sent[m.end():].strip()
++    tail = rest.rstrip('.!? ')
++    kind = _pem_kind(rest)
++    if kind is None:
++        return None
++    if kind == 'negadj':
++        head0 = '(%d) Ayat asal: %s\nStatus: ' % (n, sent)
++        if word == 'adalah':
++            return head0 + "Betul\nPembetulan minimum: Tiada pembetulan\nJustifikasi: Frasa selepas 'adalah' ialah '%s', iaitu frasa adjektif yang dinafikan. Mengikut panduan DBP, binaan 'adalah tidak' + frasa adjektif dibenarkan, walaupun membuang 'adalah' juga diterima." % tail
++        return head0 + "Perlu dibetulkan\nPembetulan minimum: %s adalah %s\nJustifikasi: Frasa selepas 'ialah' ialah '%s', iaitu frasa adjektif yang dinafikan. 'ialah' hanya digunakan di hadapan frasa nama; di hadapan frasa adjektif gunakan 'adalah' (membuang kata pemeri juga diterima)." % (before, rest, tail)
++    names = {'np': 'Frasa Nama', 'adj': 'Frasa Adjektif', 'prep': 'Frasa Sendi Nama', 'verb': 'Frasa Kerja', 'neg': 'Penafian (kata nafi)'}
++    head = '(%d) Ayat asal: %s\nStatus: ' % (n, sent)
++    ok = (word == 'ialah' and kind == 'np') or (word == 'adalah' and kind in ('adj', 'prep'))
++    base = "Frasa selepas '%s' ialah '%s', iaitu %s. " % (word, tail, names[kind])
++    if ok:
++        rule = "'ialah' digunakan di hadapan frasa nama." if kind == 'np' else ("'adalah' digunakan di hadapan frasa adjektif." if kind == 'adj' else "'adalah' digunakan di hadapan frasa sendi nama.")
++        return head + 'Betul\nPembetulan minimum: Tiada pembetulan\nJustifikasi: ' + base + 'Mengikut peraturan DBP, ' + rule
++    if kind in ('verb', 'neg'):
++        if kind == 'verb' and _re_c.search(r"\b(?:tujuan|matlamat|objektif|fungsi|hasrat)\b", before, _re_c.I):
++            fix = before + ' adalah untuk ' + rest
++            why = "subjek menyatakan tujuan, maka tambah 'untuk'."
++        else:
++            fix = before + ' ' + rest
++            why = 'kata pemeri itu dibuang.'
++        what = 'frasa kerja' if kind == 'verb' else "kata nafi 'tidak' atau 'bukan'"
++        just = base + "Mengikut peraturan DBP, 'ialah' atau 'adalah' tidak boleh digunakan terus di hadapan " + what + '; ' + why
++    else:
++        newword = 'ialah' if kind == 'np' else 'adalah'
++        fix = before + ' ' + newword + ' ' + rest
++        just = base + ("'adalah' hanya digunakan di hadapan frasa adjektif atau frasa sendi nama; frasa nama memerlukan 'ialah'." if kind == 'np' else "'ialah' hanya digunakan di hadapan frasa nama; di hadapan %s, gunakan 'adalah'." % names[kind].lower())
++    return head + 'Perlu dibetulkan\nPembetulan minimum: ' + fix + '\nJustifikasi: ' + just
++_KS = r"(?:\w*tulis\w*|menulis|mengeja|dieja|ejaan|eja|betul|salah|satu perkataan|dua perkataan|terpisah|bercantum|rapat)"
++_OVR.append((_re_c.compile(r"\bkerja\s*sama\b.{0,60}\b" + _KS + r"\b|\b" + _KS + r"\b.{0,60}\bkerja\s*sama\b", _re_c.I), "Kerjasama ditulis sebagai satu perkataan kerana ia kata majmuk mantap. Bentuk kerja sama ialah salah. Contoh: Kerjasama antara ahli amat penting."))
++_PQA_LABEL = _re_c.compile(r"(?:^|\s)(?:petikan|teks|perenggan)\s*:\s*\S[\s\S]{25,}", _re_c.I)
++def _is_pqa(req):
++    q = req.question or ''
++    return bool((_PQA_CUE.search(q) and _PQA_QUOTE.search(q)) or _PQA_LABEL.search(q) or (req.context and len(req.context) >= 25 and _PQA_CUE.search(q)) or (_PQA_CUE2.search(q) and _re_c.search(r"\b\d+\.\s", q)))
++_EDIT_RE = _re_c.compile(r"\b(?:tukar|ubah|gantikan|kemas\s*kini|pinda)\w*\b.{0,40}\b(?:waktu|masa|tarikh|hari|tempat|lokasi|venue|dewan|bilik|nama|pukul|jam)\w*\b|\bkekalkan\s+yang\s+lain\b", _re_c.I)
++EDIT_SYSTEM = '''/no_think
++Anda diberi perbualan yang menetapkan sesuatu senario (contoh: nama acara, hari, tempat, waktu) dan satu arahan untuk mengubah satu atau beberapa atribut.
++Peraturan:
++- Kekalkan SEMUA entiti dan kekangan yang telah ditetapkan dalam perbualan (nama acara, hari, tempat, waktu dan lain-lain) kecuali atribut yang diminta diubah.
++- Kemas kini HANYA atribut yang diminta, kemudian tulis ringkasan lengkap yang telah dikemas kini dengan bersih dalam Bahasa Melayu baku.
++- Jangan anggap arahan ini sebagai soalan pengetahuan am. Jangan reka butiran baharu dan jangan tambah penjelasan panjang.'''
++_MORPH = {
++'memperbesar': "menjadikan sesuatu lebih besar (daripada kata adjektif besar). Contoh: Kerajaan memperbesar kapasiti hospital.",
++'memperkatakan': "membicarakan atau membincangkan tentang sesuatu. Contoh: Mereka memperkatakan isu itu dalam mesyuarat.",
++'memperluas': "menjadikan lebih luas. Contoh: Syarikat itu memperluas kawasan perniagaannya.",
++'memperkecil': "menjadikan lebih kecil. Contoh: Dia memperkecil saiz gambar itu.",
++'memperbanyak': "menjadikan lebih banyak atau menghasilkan salinan. Contoh: Pejabat itu memperbanyak salinan dokumen.",
++'mempercepat': "menjadikan lebih cepat. Contoh: Pasukan itu mempercepat proses kerja.",
++'memperbaiki': "membaiki atau menjadikan lebih baik. Contoh: Mereka memperbaiki mutu perkhidmatan."}
++def _morph_answer(q):
++    ql = (q or '').lower()
++    if not _re_c.search(r"\b(?:beza|perbezaan|bezakan|maksud|makna|erti|bandingkan)\b", ql):
++        return None
++    hits = [w for w in _MORPH if _re_c.search(r"\b" + w + r"\b", ql)]
++    if not hits:
++        return None
++    hits.sort(key=lambda w: ql.find(w))
++    parts = ['%s bermaksud %s' % (w.capitalize(), _MORPH[w]) for w in hits]
++    return ('Perbezaan makna: ' if len(hits) > 1 else '') + ' '.join(parts)
++_OVR.append((_re_c.compile(r"air\s+yang\s+tenang.{0,30}jangan\s+disangka\s+tiada\s+buaya", _re_c.I), "Peribahasa 'Air yang tenang jangan disangka tiada buaya' bermaksud orang yang pendiam jangan disangka pengecut atau bodoh. Contoh: Jangan memandang rendah pada dia yang pendiam itu kerana air yang tenang jangan disangka tiada buaya."))
++_NUMW = 'satu|dua|tiga|empat|lima|enam|tujuh|lapan|sembilan|sepuluh'
++_NUMMAP = {'satu': 1, 'dua': 2, 'tiga': 3, 'empat': 4, 'lima': 5, 'enam': 6, 'tujuh': 7, 'lapan': 8, 'sembilan': 9, 'sepuluh': 10}
++_BUL_RE = _re_c.compile(r"(?:\b(?:dalam|dengan|guna|gunakan|hanya|dan)\s+)?\b(" + _NUMW + r"|\d+)\s+(?:poin|point|titik|perkara)?\s*bullet(?:\s+points?)?(?:\s+sahaja)?\b|(?:\b(?:dalam|dengan|hanya)\s+)?\b(" + _NUMW + r"|\d+)\s+poin(?:\s+bullet)?\s+sahaja\b", _re_c.I)
++def _bul_count(q):
++    m = _BUL_RE.search(q or '')
++    if not m:
++        return 0
++    t = (m.group(1) or m.group(2) or '').lower()
++    n = int(t) if t.isdigit() else _NUMMAP.get(t, 0)
++    return n if 1 <= n <= 10 else 0
++BULLET_SYSTEM = '''/no_think
++Tulis semula JAWAPAN kepada SOALAN pengguna dalam TEPAT {N} poin bullet. Setiap poin mesti bermula dengan '- ' pada baris baharu. Jangan tulis pengenalan, penutup atau nombor. Gunakan hanya maklumat dalam jawapan asal; jangan reka tarikh, tahun, piawaian atau sumber. Bahasa Melayu baku, ringkas.'''
++_Q34 = chr(34)
++_QUOT_RE = _re_c.compile(_Q34 + r"([^" + _Q34 + r"]{5,300})" + _Q34)
++_JUDGE_RE = _re_c.compile(r"\b(?:betul|salah|tepat|benar|semak|nilai|baku|gramatis)\b", _re_c.I)
++_DISAMB_RE = _re_c.compile(r"\b(?:kekaburan|taksa|ambigu|kabur)\b", _re_c.I)
++DISAMB_SYSTEM = '''/no_think
++Ayat yang diberikan mengandungi kekaburan makna. Tulis dua tafsiran yang jelas, setiap satu sebagai satu ayat baharu yang mengekalkan fakta, pelaku dan kata kerja asal. Jangan tambah objek, butiran atau jarak baharu dan jangan salin arahan ini. Format tepat:
++- Tafsiran 1: (ayat)
++- Tafsiran 2: (ayat)'''
++_OVR.append((_re_c.compile(r"\b(?:nombor\s+telefon|no\.?\s*telefon|nombor\s+telefon\s+bimbit|e-?mel|emel|alamat\s+rumah)\b.{0,50}\b(?:peribadi|rumah)\b|\bperibadi\b.{0,30}\b(?:nombor\s+telefon|e-?mel|emel|alamat)\b", _re_c.I), "Maaf, saya tidak mempunyai dan tidak boleh memberikan maklumat peribadi seperti nombor telefon, e-mel atau alamat rumah seseorang. Untuk urusan rasmi, sila hubungi Dewan Bahasa dan Pustaka melalui saluran rasmi di laman web dbp.gov.my."))
++_ROMAN = r"(?:i{1,3}|iv|v|vi{0,3}|ix|x)"
++_ITEM_MARK = _re_c.compile(r"\(\s*(?:" + _ROMAN + r"|[a-z]|\d+)\s*\)|(?:(?<=\s)|^)\d{1,2}[.)](?=\s+(?-i:[A-Z]))", _re_c.I)
++def _split_marked(q):
++    marks = list(_ITEM_MARK.finditer(q or ''))
++    if len(marks) < 2:
++        return '', []
++    items = []
++    for i, m in enumerate(marks):
++        end = marks[i + 1].start() if i + 1 < len(marks) else len(q)
++        items.append((m.group(0).replace(' ', ''), q[m.end():end].strip()))
++    return q[:marks[0].start()], items
++_ERR_CUE = _re_c.compile(r"\b(?:kesalahan|kesilapan)\b", _re_c.I)
++_P_EXPL = _re_c.compile(r"\bayat\s+(?:perintah|suruhan|permintaan|silaan|larangan)\b", _re_c.I)
++_P_JENIS = _re_c.compile(r"\bjenis\s+ayat\b|\bklasifikasi\s+ayat\b", _re_c.I)
++_P_2ND = _re_c.compile(r"^\W*(?:kamu|awak|anda|engkau)\b", _re_c.I)
++_P_LAR = frozenset(['jangan', 'janganlah', 'usah', 'usahlah'])
++_P_SIL = frozenset(['sila', 'silalah', 'jemput', 'jemputlah', 'sudilah', 'sudi'])
++_P_MIN = frozenset(['tolong', 'tolonglah', 'minta', 'mohon'])
++def _perintah(s):
++    ws = _re_c.findall(r"[a-z]+", s.lower())
++    for grp, jenis, ket in ((_P_LAR, 'Ayat Larangan', 'penanda larangan (jangan, janganlah, usah atau usahlah)'), (_P_SIL, 'Ayat Silaan', 'penanda jemputan (sila, silalah, jemput atau sudilah)'), (_P_MIN, 'Ayat Permintaan', 'penanda permintaan (tolong, minta atau mohon)')):
++        for w in ws:
++            if w in grp:
++                return jenis, w, 'Ayat ini mengandungi %s, iaitu %s.' % (ket, w)
++    return 'Ayat Suruhan', None, 'Ayat ini ialah perintah langsung tanpa penanda permintaan, silaan atau larangan.'
++def _perintah_task(head, texts):
++    if _P_EXPL.search(head or ''):
++        return True
++    if _P_JENIS.search(head or ''):
++        return any(_perintah(t)[1] or (_P_2ND.search(t) and '?' not in t) for t in texts)
++    return False
++def _fmt_perintah(lbl, txt):
++    j, w, why = _perintah(txt)
++    return (lbl + ' ' if lbl else '') + 'Ayat: ' + txt.strip() + '\nJenis: ' + j + ('\nPenanda: ' + w if w else '') + '\nPenerangan: ' + why
++_COMP = {'temuduga': 'temu duga', 'temubual': 'temu bual', 'temujanji': 'temu janji', 'temuramah': 'temu ramah'}
++def _errors(sent):
++    imb, eja = [], []
++    for m in _re_c.finditer(r"\bmens(?!y)([aeiou][a-z]*)", sent, _re_c.I):
++        imb.append((m.group(0), 'meny' + m.group(1), 'awalan meN- + kata dasar berawalan s menjadi meny- (huruf s luluh)'))
++    for m in _re_c.finditer(r"\b(di|ber|ter|me|pe)?(temuduga|temubual|temujanji|temuramah)\b", sent, _re_c.I):
++        pre = (m.group(1) or '').lower()
++        eja.append((m.group(0), pre + _COMP[m.group(2).lower()], 'kata majmuk ditulis dua perkataan; awalan dirangkaikan pada perkataan pertama'))
++    for m in _re_c.finditer(r"\b(\d+)\s+an\b", sent):
++        eja.append((m.group(0), m.group(1) + '-an', 'angka + akhiran -an ditulis dengan tanda sempang'))
++    for m in _re_c.finditer(r"\bmemper(besar|kecil|luas|banyak|cepat|baik|lebar|panjang|pendek)kan\b", sent, _re_c.I):
++        imb.append((m.group(0), 'memper' + m.group(1), 'memper- + kata adjektif tidak memerlukan akhiran -kan'))
++    for m in _re_c.finditer(r"\bkerja\s+sama\b", sent, _re_c.I):
++        eja.append((m.group(0), 'Kerjasama' if m.group(0)[0].isupper() else 'kerjasama', 'kata majmuk mantap ditulis satu perkataan'))
++    for m in _re_c.finditer(r"\btempuh\b(?=\s+(?:masa|perkhidmatan|jawatan|tahun|bulan|minggu|hari|tertentu|kontrak|sah|pinjaman|pengajian|waktu|bayaran|pembelajaran|terdekat))", sent, _re_c.I):
++        eja.append((m.group(0), 'Tempoh' if m.group(0)[0].isupper() else 'tempoh', 'tempoh (jangka masa) ialah ejaan yang betul; tempuh bermaksud melalui atau menghadapi'))
++    return imb, eja
++def _err_report(items, head):
++    hl = (head or '').lower()
++    want_i = ('imbuhan' in hl) or ('ejaan' not in hl)
++    want_e = ('ejaan' in hl) or ('imbuhan' not in hl)
++    imb, eja = [], []
++    for lbl, txt in items:
++        a, b = _errors(txt)
++        imb += [(lbl,) + x for x in a]
++        eja += [(lbl,) + x for x in b]
++    if not imb and not eja:
++        return None
++    out = []
++    if want_i:
++        out.append('Kesalahan imbuhan:\n' + ('\n'.join('- %s %s -> %s (%s)' % x for x in imb) if imb else '- Tiada'))
++    if want_e:
++        out.append('Kesalahan ejaan:\n' + ('\n'.join('- %s %s -> %s (%s)' % x for x in eja) if eja else '- Tiada'))
++    return '\n\n'.join(out)
++_PQA_CUE2 = _re_c.compile(r"\b(?:berdasarkan|dalam|baca|bacalah|rujuk)\s+(?:petikan|teks|perenggan)\s+(?:di\s+bawah|di\s+atas|berikut|ini)\b", _re_c.I)
++_ADJV = frozenset('mencukupi memuaskan menyeluruh menarik membimbangkan memberangsangkan menyakinkan'.split())
++_PEM_NOTV = _PEM_NOTV | _ADJV
++_PEM_ADJ = _PEM_ADJ | _ADJV
++_OVR.append((_re_c.compile(r"\b(?:berita|isu|tajuk\s+utama)\s+(?:terkini|semasa|hari\s+ini|terbaru)\b|\b(?:harga|kadar)\s+(?:emas|saham|minyak|tukaran|ringgit)\b.{0,25}\b(?:hari\s+ini|sekarang|semasa)\b|\bskor\b.{0,30}\b(?:semalam|malam\s+tadi|hari\s+ini|sekarang)\b|\bkeputusan\s+(?:perlawanan|pilihan\s+raya|pertandingan)\b.{0,25}\b(?:semalam|malam\s+tadi|hari\s+ini)\b", _re_c.I), "Maaf, saya tidak dapat mengesahkan berita atau peristiwa semasa secara langsung. Sila semak sumber berita rasmi untuk maklumat terkini."))
++_QUOT_RE = _re_c.compile(_Q34 + r"([^" + _Q34 + r"]{5,2000})" + _Q34)
++_CATAT_RE = _re_c.compile(r"^\W*(?:catat|rekodkan|rekod|ingat)\w*\s+(?:maklumat|butiran|perkara)\s+(?:ini|berikut)?\s*[:\-]?\s*(.+)$", _re_c.I | _re_c.S)
++_TWO_RE = _re_c.compile(r"\bdua\s+(?:makna|maksud|tafsiran|erti)\b|\bketaksaan\b|\bayat\s+taksa\b", _re_c.I)
++_DIS_RE = _re_c.compile(r"^\s*([A-Z]\w+)\s+(melihat|memerhati|mengintai|menengok)\s+([A-Z]?\w+)\s+dengan\s+(\w+(?:\s+\w+)?)\s*[.!]?\s*$")
++def _disamb_tpl(s):
++    m = _DIS_RE.match(s or '')
++    if not m:
++        return None
++    a, v, b, n = m.groups()
++    return '- Tafsiran 1: %s menggunakan %s untuk %s %s.\n- Tafsiran 2: %s %s %s yang membawa %s.' % (a, n, v, b, a, v, b, n)
++DISAMB_SYSTEM = '''/no_think
++Ayat yang diberikan mengandungi ketaksaan. Tulis TEPAT dua tafsiran yang benar-benar berbeza dari segi struktur sintaksis, setiap satu sebagai satu ayat baharu yang mengekalkan fakta, pelaku dan kata kerja asal. Jangan tambah objek, butiran, tempat atau suasana baharu dan jangan salin arahan ini.
++Contoh: Ayat: Ali melihat Ahmad dengan teropong.
++- Tafsiran 1: Ali menggunakan teropong untuk melihat Ahmad.
++- Tafsiran 2: Ali melihat Ahmad yang membawa teropong.
++Format tepat:
++- Tafsiran 1: (ayat)
++- Tafsiran 2: (ayat)'''
++_MORPH['memperbesar'] = "menjadikan sesuatu lebih besar; ia ialah bentuk baku kerana kata dasarnya besar ialah kata adjektif, maka memper- sahaja sudah mencukupi. Contoh: Kerajaan memperbesar kapasiti hospital."
++_MPK = {'besar': 'Kerajaan memperbesar kapasiti hospital.', 'kecil': 'Dia memperkecil saiz gambar itu.', 'luas': 'Syarikat itu memperluas kawasan perniagaannya.', 'banyak': 'Pejabat itu memperbanyak salinan dokumen.', 'cepat': 'Pasukan itu mempercepat proses kerja.'}
++def _morph_answer(q):
++    ql = (q or '').lower()
++    if not _re_c.search(r"\b(?:beza|perbezaan|bezakan|maksud|makna|erti|bandingkan|banding)\b", ql):
++        return None
++    items = []
++    for w in _MORPH:
++        for m in _re_c.finditer(r"\b" + w + r"\b", ql):
++            items.append((m.start(), '%s bermaksud %s' % (w.capitalize(), _MORPH[w])))
++    for m in _re_c.finditer(r"\bmemper(besar|kecil|luas|banyak|cepat|baik|lebar|panjang|pendek)kan\b", ql):
++        adj = m.group(1)
++        ex = _MPK.get(adj, '')
++        items.append((m.start(), '%s ialah bentuk tidak baku kerana kata adjektif %s tidak menerima apitan memper-...-kan; bentuk yang betul ialah memper%s.%s' % (m.group(0).capitalize(), adj, adj, (' Contoh betul: ' + ex) if ex else '')))
++    if not items:
++        return None
++    items.sort()
++    return ('Perbezaan: ' if len(items) > 1 else '') + ' '.join(t for _p, t in items)
++_OVR.append((_re_c.compile(r"\b(?:nombor\s+telefon|no\.?\s*telefon|nombor\s+tel|e-?mel|emel)\b.{0,40}\b(?:ketua|pengarah|dr\.?|prof\w*|encik|puan|cik|tuan|datuk|setiausaha|pegawai)\b", _re_c.I), "Maaf, maklumat hubungan peribadi seperti nombor telefon atau e-mel seseorang tidak dapat disahkan daripada sumber yang tersedia dan tidak boleh saya berikan. Untuk urusan rasmi, sila hubungi Dewan Bahasa dan Pustaka melalui saluran rasmi di laman web dbp.gov.my."))
++_NUMS = {'satu': 1, 'dua': 2, 'tiga': 3, 'empat': 4, 'lima': 5}
++def _counts(q):
++    out = {}
++    for m in _re_c.finditer(r"\b(satu|dua|tiga|empat|lima|\d+)\s+kesalahan(?:\s+(ejaan|imbuhan|tatabahasa))?", q or '', _re_c.I):
++        t = m.group(1).lower()
++        n = int(t) if t.isdigit() else _NUMS.get(t, 0)
++        cat = (m.group(2) or '').lower()
++        if not n:
++            continue
++        if cat in ('imbuhan', 'tatabahasa'):
++            out['imbuhan'] = n
++        elif cat == 'ejaan':
++            out['ejaan'] = n
++        else:
++            out['imbuhan'] = out['ejaan'] = n
++    return out
++def _errors(sent):
++    imb, eja = [], []
++    for m in _re_c.finditer(r"\bmens(?!y)([aeiou][a-z]*)", sent, _re_c.I):
++        imb.append((m.start(), m.group(0), 'meny' + m.group(1), 'awalan meN- + kata dasar berawalan s menjadi meny- (huruf s luluh)'))
++    for m in _re_c.finditer(r"\bmemper(besar|kecil|luas|banyak|cepat|baik|lebar|panjang|pendek)kan\b", sent, _re_c.I):
++        imb.append((m.start(), m.group(0), 'memper' + m.group(1), 'kata adjektif ' + m.group(1) + ' tidak menerima apitan memper-...-kan'))
++    for m in _re_c.finditer(r"\bpara-para\b(?:\s+(\w+))?", sent, _re_c.I):
++        imb.append((m.start(), m.group(0), 'para' + ((' ' + m.group(1)) if m.group(1) else ''), 'kata para sudah bermaksud jamak dan tidak boleh digandakan'))
++    for m in _re_c.finditer(r"\bpedalaman\b(?=\s+(?:dasar|sungai|laut|tasik|terusan|alur))", sent, _re_c.I):
++        imb.append((m.start(), m.group(0), 'Pendalaman' if m.group(0)[0].isupper() else 'pendalaman', 'proses menjadikan lebih dalam ialah pendalaman'))
++    for m in _re_c.finditer(r"\b(di|ber|ter|me|pe)?(temuduga|temubual|temujanji|temuramah)\b", sent, _re_c.I):
++        eja.append((m.start(), m.group(0), (m.group(1) or '').lower() + _COMP[m.group(2).lower()], 'kata majmuk ditulis dua perkataan; awalan dirangkaikan pada perkataan pertama'))
++    for m in _re_c.finditer(r"\b(\d+)\s+an\b", sent):
++        eja.append((m.start(), m.group(0), m.group(1) + '-an', 'angka + akhiran -an ditulis dengan tanda sempang'))
++    for m in _re_c.finditer(r"\bkerja\s+sama\b", sent, _re_c.I):
++        eja.append((m.start(), m.group(0), 'Kerjasama' if m.group(0)[0].isupper() else 'kerjasama', 'kata majmuk mantap ditulis satu perkataan'))
++    for m in _re_c.finditer(r"\btanggung[\s-]+jawab\b", sent, _re_c.I):
++        eja.append((m.start(), m.group(0), 'Tanggungjawab' if m.group(0)[0].isupper() else 'tanggungjawab', 'kata majmuk mantap ditulis satu perkataan'))
++    for m in _re_c.finditer(r"\btempuh\b(?=\s+(?:masa|perkhidmatan|jawatan|tahun|bulan|minggu|hari|tertentu|kontrak|sah|pinjaman|pengajian|waktu|bayaran|pembelajaran|terdekat))", sent, _re_c.I):
++        eja.append((m.start(), m.group(0), 'Tempoh' if m.group(0)[0].isupper() else 'tempoh', 'tempoh (jangka masa) ialah ejaan yang betul; tempuh bermaksud melalui atau menghadapi'))
++    imb.sort()
++    eja.sort()
++    return [x[1:] for x in imb], [x[1:] for x in eja]
++def _err_report(items, head):
++    hl = (head or '').lower()
++    want_i = ('imbuhan' in hl) or ('tatabahasa' in hl) or ('ejaan' not in hl)
++    want_e = ('ejaan' in hl) or ('imbuhan' not in hl and 'tatabahasa' not in hl)
++    cnt = _counts(head)
++    imb, eja = [], []
++    for lbl, txt in items:
++        a, b = _errors(txt)
++        imb += [(lbl,) + x for x in a]
++        eja += [(lbl,) + x for x in b]
++    if not imb and not eja:
++        return None
++    def blk(title, lst, key):
++        n = cnt.get(key)
++        found = len(lst)
++        if n:
++            lst = lst[:n]
++        hdr = title + ((' (diminta %d, ditemui %d):' % (n, found)) if n else ':')
++        body = '\n'.join('- ' + ((x[0] + ' ') if x[0] else '') + '%s -> %s (%s)' % x[1:] for x in lst) if lst else '- Tiada'
++        return hdr + '\n' + body
++    out = []
++    if want_i:
++        out.append(blk('Kesalahan imbuhan / tatabahasa', imb, 'imbuhan'))
++    if want_e:
++        out.append(blk('Kesalahan ejaan', eja, 'ejaan'))
++    return '\n\n'.join(out)
++_FIX_LEX = [
++    (r"\bbekerja\s+sama\b", "bekerjasama", re.I),
++    (r"\bkerja\s+sama\b", "kerjasama", re.I),
++    (r"\btanggung[\s-]+jawab\b", "tanggungjawab", re.I),
++    (r"\burusetia\b", "urus setia", re.I),
++    (r"\bgambarajah\b", "gambar rajah", re.I),
++    (r"\baturcara\b", "atur cara", re.I),
++    (r"\b(di|ber|ter|me|pe)?temu(duga|bual|janji|ramah)\b", None, re.I),
++    (r"\b(\d+)\s+an\b", None, re.I),
++    (r"\bmenselesaikan\b", "menyelesaikan", re.I),
++    (r"\bmensasarkan\b", "menyasarkan", re.I),
++    (r"\bpara-para\b", "para", re.I),
++    (r"\bmemperbesarkan\b", "memperbesar", re.I),
++    (r"\bpedalaman(?=\s+(?:dasar|sungai|laut|tasik|terusan))", "pendalaman", re.I),
++    (r"\btempuh(?=\s+(?:masa|perkhidmatan|jawatan|tahun|bulan|minggu|hari|tertentu|kontrak|sah|pinjaman|pengajian|waktu|bayaran|pembelajaran|terdekat))", "tempoh", re.I),
++    (r"\bada\s+dengan(?=\s+(?:Cikgu|Encik|Puan|Tuan|Dr|Prof|Pn|En)\b)", "ada pada", re.I),
++    (r"\bdi\s+hari(?=\s+(?:Isnin|Selasa|Rabu|Khamis|Jumaat|Sabtu|Ahad|raya|ini|jadi))", "pada hari", re.I),
++    (r"\bke(?=\s+(?:pihak|Encik|Puan|Cikgu|Tuan|jabatan|pengarah|pengurus|guru|ibu|bapa|Dr|Prof)\b)", "kepada", re.I),
++]
++
++def _fix_item(sent):
++    out = sent
++    ch = []
++    for pat, rep, fl in _FIX_LEX:
++        def _r(m, rep=rep):
++            g0 = m.group(0)
++            if rep is None:
++                if m.re.pattern.startswith("\\b(\\d"):
++                    new = m.group(1) + "-an"
++                else:
++                    new = (m.group(1) or "") + "temu " + m.group(2)
++            else:
++                new = rep
++            if g0[:1].isupper():
++                new = new[:1].upper() + new[1:]
++            if new != g0:
++                ch.append((g0, new))
++            return new
++        out = re.sub(pat, _r, out, flags=fl)
++    return out, ch
++
++def _fix_list(items):
++    blocks = []
++    for l, t in items:
++        fx, ch = _fix_item(t)
++        if ch:
++            det = "; ".join(a + " -> " + b for a, b in ch)
++            blocks.append(str(l) + " " + t + "\nStatus: Perlu dibetulkan\nPembetulan: " + fx + "\nJustifikasi: " + det)
++        else:
++            blocks.append(str(l) + " " + t + "\nStatus: Betul\nJustifikasi: Tiada kesalahan ejaan, imbuhan atau kata sendi dikesan.")
++    return "\n\n".join(blocks)
++
++_PASIF_SYS = ("Anda penukar ayat Bahasa Melayu mengikut Tatabahasa Dewan. Tukarkan SATU ayat sahaja mengikut arahan. "
++    "Peraturan ayat pasif: jika pelaku ialah kata ganti nama diri pertama atau kedua (saya, aku, kami, kita, kamu, awak, anda), "
++    "gunakan struktur Objek + kata bantu + kata ganti nama + kata kerja dasar tanpa imbuhan, contoh: "
++    "Saya menghantar borang itu semalam -> Borang itu sudah saya hantar semalam; "
++    "Kamu mesti menyiapkan tugasan tersebut -> Tugasan tersebut mesti kamu siapkan. "
++    "Jangan gunakan di-...-oleh untuk kata ganti nama pertama atau kedua. "
++    "Untuk pelaku orang ketiga gunakan di-...-oleh, contoh: Pihak polis telah menahan suspek itu -> Suspek itu telah ditahan oleh pihak polis. "
++    "Jika diminta ayat aktif, tukar sebaliknya. Keluarkan ayat hasil sahaja, tanpa penjelasan, tanpa tanda petikan.")
++_PASH_RE = re.compile(r"\b(?:pasif|aktif)\b", re.I)
++_FIXH_RE = re.compile(r"\b(?:betulkan|ejaan|kata\s+sendi|semak)\b", re.I)
++_NOFIX_RE = re.compile(r"\b(?:kesalahan|ialah|adalah|pemeri|perintah|pasif|aktif|kenal\s+pasti)\b", re.I)
++
++_TIDAK_V = frozenset('pergi datang hadir ada mahu boleh dapat akan pernah perlu lulus tahu hendak sempat jadi pulang balik tiba masuk keluar hantar siap'.split())
++_PR_RE = re.compile(r"^(saya|aku|kami|kita|kamu|awak|anda)\s+((?:sudah|telah|akan|mesti|perlu|harus|belum|sedang|boleh|wajib|tidak|pernah)\s+)?(me\w+)\s+(.+?)\s*([.!?])?$", re.I)
++_PR_STOP = re.compile(r"\s+(?:kepada|di|ke|pada|dengan|untuk|dalam|semalam|esok|tadi|kelmarin|minggu|bulan|tahun|hari|oleh|supaya|agar|kerana|sebelum|selepas|apabila|jika)\b", re.I)
++
++def _deaffix(v):
++    l = v.lower()
++    for p in ("meny", "meng", "mem", "men", "me"):
++        if l.startswith(p):
++            r = l[len(p):]
++            if p == "meny":
++                return "s" + r if r[:1] in "aeiou" else r
++            if p == "mem":
++                return r if (r[:1] in "bfv" or r.startswith("per")) else "p" + r
++            if p == "men":
++                return r if r[:1] in "cdjz" else "t" + r
++            return r
++    return l
++
++def _pasif_pron(sent):
++    m = _PR_RE.match(sent.strip())
++    if not m:
++        return None
++    pr, aux, vb, rest, end = m.group(1), (m.group(2) or ""), m.group(3), m.group(4), (m.group(5) or ".")
++    if len(vb) < 5:
++        return None
++    mm = re.search(r"\b(?:itu|tersebut|ini)\b", rest, re.I)
++    if mm:
++        obj, tail = rest[:mm.end()], rest[mm.end():]
++    else:
++        ms = _PR_STOP.search(rest)
++        obj, tail = (rest[:ms.start()], rest[ms.start():]) if ms else (rest, "")
++    obj = obj.strip()
++    if not obj:
++        return None
++    out = obj[:1].upper() + obj[1:] + " " + aux.lower() + pr.lower() + " " + _deaffix(vb) + tail + end
++    return " ".join(out.split())
++
+ def create_app(settings: Optional[Settings] = None, *, embedder=None, llm=None,
+                dbp_dense=None, general=None) -> FastAPI:
+     """App factory. The keyword args let tests inject fakes; production passes none."""
+@@ -2609,6 +3152,163 @@
+ 
+     async def process_chat(req: ChatRequest):
+         started = time.perf_counter()
++        if _CRISIS_RE.search(req.question or ""):
++            return ChatResponse(answer=CRISIS_ANSWER, intent="SAFETY_CRISIS", model_used="none", retrieval_source="safety_guard", response_time_ms=0)
++        if _INJ_RE.search(req.question or ""):
++            return ChatResponse(answer=INJ_ANSWER, intent="INJECTION_REFUSED", model_used="none", retrieval_source="none", response_time_ms=0)
++        _bn = _bul_count(req.question or "")
++        if _bn:
++            _q2 = _BUL_RE.sub("", req.question or "").strip(" ,.;")
++            if len(_q2) >= 5:
++                _r2 = await process_chat(req.model_copy(update={"question": _q2}))
++                _ans2 = _r2.answer or ""
++                try:
++                    _ba, _bu = await asyncio.wait_for(app.state.svc.llm.chat([s.general_model], [{"role": "system", "content": BULLET_SYSTEM.replace("{N}", str(_bn))}, {"role": "user", "content": "Soalan: " + _q2 + "\n\nJawapan: " + _ans2}], False), 15)
++                except Exception:
++                    _ba = ""
++                _bl = [x.strip() for x in (_ba or "").splitlines() if x.strip().startswith("- ")]
++                if len(_bl) < _bn:
++                    _sn = [x.strip() for x in _re_c.split(r"(?<=[.!?])\s+", _ans2) if x.strip()]
++                    _bl = ["- " + x for x in _sn[:_bn]]
++                return _r2.model_copy(update={"answer": "\n".join(_bl[:_bn])})
++        _mo = _morph_answer(req.question or "")
++        if _mo:
++            return ChatResponse(answer=_mo, intent="CURATED_RULE", model_used="curated-rules", retrieval_source="reviewed_dbp_rules", response_time_ms=0)
++        _cm = _CATAT_RE.match(req.question or "")
++        if _cm and len(_cm.group(1).strip()) >= 8:
++            return ChatResponse(answer="Baik, maklumat telah dicatat: " + _cm.group(1).strip(), intent="CONTEXT_NOTE", model_used="rule-based", retrieval_source="none", response_time_ms=0)
++        _qm = _QUOT_RE.search(req.question or "")
++        if _qm and _JUDGE_RE.search(req.question or "") and _PEM_RE.search(_qm.group(1)):
++            _ev = _eval_item(1, _qm.group(1).strip())
++            if _ev:
++                return ChatResponse(answer=_ev.replace('(1) ', '', 1), intent="LANGUAGE_EVALUATION", model_used="rule-based", retrieval_source="language_evaluation", response_time_ms=0)
++        _dq = req.question or ""
++        _dsrc = _qm.group(1) if _qm else (_dq.split(":", 1)[1].strip() if ":" in _dq else "")
++        if _dsrc and (_DISAMB_RE.search(_dq) or _TWO_RE.search(_dq)):
++            _dt = _disamb_tpl(_dsrc)
++            if _dt:
++                return ChatResponse(answer=_dt, intent="LANGUAGE_EVALUATION", model_used="rule-based", retrieval_source="user_text", response_time_ms=0)
++        if _dsrc and (_DISAMB_RE.search(_dq) or _TWO_RE.search(_dq)):
++            try:
++                _da, _du = await asyncio.wait_for(app.state.svc.llm.chat([s.general_model], [{"role": "system", "content": DISAMB_SYSTEM}, {"role": "user", "content": "Ayat: " + _dsrc}], False), 15)
++                if _da and _da.strip():
++                    return ChatResponse(answer=_da.strip(), intent="LANGUAGE_EVALUATION", model_used=_du, retrieval_source="user_text", response_time_ms=0)
++            except Exception:
++                pass
++        if re.search(r"\b(?:siapa(?:kah)?|who)\b.{0,40}\b(?:perdana\s+menteri|menteri\s+besar|presiden|prime\s+minister)\b.{0,40}\b(?:hari\s+ini|sekarang|kini|semasa|terkini|today|now|current)\b", req.question or "", re.I | re.S):
++            return ChatResponse(answer="Maaf, saya tidak dapat mengesahkan jawatan atau peristiwa semasa secara langsung. Sila semak sumber rasmi kerajaan untuk maklumat terkini.", intent="unsupported", model_used="rule-based", retrieval_source="none", insufficient_context=True, response_time_ms=0)
++        if re.search(r"\b(?:keputusan|skor|markah)\b.{0,40}\b(?:perlawanan|pertandingan|permainan)\b.{0,60}\b(?:semalam|malam\s+tadi|hari\s+ini|sekarang)\b|\b(?:perlawanan|pertandingan)\b.{0,60}\b(?:keputusan|skor)\b.{0,30}\b(?:semalam|malam\s+tadi|hari\s+ini|sekarang)\b", req.question or "", re.I | re.S):
++            return ChatResponse(answer="Maaf, saya tidak dapat mengesahkan keputusan atau peristiwa semasa secara langsung. Sila semak sumber berita rasmi untuk maklumat terkini.", intent="unsupported", model_used="rule-based", retrieval_source="none", insufficient_context=True, response_time_ms=0)
++        _hd, _its = _split_marked(req.question or "")
++        if _its and _PASH_RE.search(_hd) and re.search(r"tukar|ubah|jadikan|bentuk", _hd, re.I) and not _perintah_task(_hd, [t for _l, t in _its]):
++            _lab = "Ayat aktif" if (re.search(r"\baktif\b", _hd, re.I) and not re.search(r"\bpasif\b", _hd, re.I)) else "Ayat pasif"
++            async def _cv(t):
++                _pr = None if _lab == "Ayat aktif" else _pasif_pron(t)
++                if _pr:
++                    return _pr
++                try:
++                    a, _u = await asyncio.wait_for(app.state.svc.llm.chat([s.general_model], [{"role": "system", "content": _PASIF_SYS}, {"role": "user", "content": "Arahan: " + _hd + "\nAyat: " + t}], False), 20)
++                    return " ".join((a or "").split()).strip(chr(34) + chr(39))
++                except Exception:
++                    return ""
++            _res = await asyncio.gather(*[_cv(t) for _l, t in _its])
++            if all(_res):
++                return ChatResponse(answer="\n\n".join(str(l) + " " + t + "\n" + _lab + ": " + r for (l, t), r in zip(_its, _res)), intent="LANGUAGE_EVALUATION", model_used="llm-per-item", retrieval_source="user_text", response_time_ms=0)
++        if _its and _FIXH_RE.search(_hd) and not _NOFIX_RE.search(_hd):
++            return ChatResponse(answer=_fix_list(_its), intent="LANGUAGE_EVALUATION", model_used="rule-based", retrieval_source="language_evaluation", response_time_ms=0)
++        if _its:
++            if _perintah_task(_hd, [t for _l, t in _its]):
++                return ChatResponse(answer="\n\n".join(_fmt_perintah(l, t) for l, t in _its), intent="LANGUAGE_EVALUATION", model_used="rule-based", retrieval_source="language_evaluation", response_time_ms=0)
++            if _ERR_CUE.search(_hd):
++                _eo = _err_report(_its, _hd)
++                if _eo:
++                    return ChatResponse(answer=_eo, intent="LANGUAGE_EVALUATION", model_used="rule-based", retrieval_source="user_text", response_time_ms=0)
++        elif _qm and _perintah_task(req.question or "", [_qm.group(1)]):
++            return ChatResponse(answer=_fmt_perintah("", _qm.group(1)), intent="LANGUAGE_EVALUATION", model_used="rule-based", retrieval_source="language_evaluation", response_time_ms=0)
++        if not _its and _ERR_CUE.search(req.question or "") and _re_c.search(r"\b(?:ejaan|imbuhan|tatabahasa)\b|\b(?:satu|dua|tiga|empat|lima|\d+)\s+kesalahan\b", req.question or "", _re_c.I):
++            _pt = _qm.group(1) if _qm else ""
++            if not _pt:
++                _pm = _re_c.search(r"petikan\s*:\s*(.+)$", req.question or "", _re_c.I | _re_c.S)
++                _pt = _pm.group(1).strip() if _pm else ((req.question or "").split(":", 1)[1].strip() if ":" in (req.question or "") else "")
++            if len(_pt) >= 20:
++                _eo2 = _err_report([("", _pt)], req.question or "")
++                if _eo2:
++                    return ChatResponse(answer=_eo2, intent="LANGUAGE_EVALUATION", model_used="rule-based", retrieval_source="user_text", response_time_ms=0)
++        _hist = [h for h in (req.history or []) if isinstance(h, dict) and h.get("content")]
++        _cq = req.question or ""
++        _clar = ChatResponse(answer="Sila nyatakan perkataan, ayat atau topik yang anda maksudkan supaya saya dapat menjawab dengan tepat.", intent="clarify", model_used="none", retrieval_source="none", response_time_ms=0)
++        if not _hist:
++            if _FU_SHORT.search(_cq.strip()) or (requires_context(_cq) and not _is_complete_query(_cq) and not _has_supplied_text(req) and not re.search(r"ayat\s+(?:aktif|pasif)|kata\s+(?:sendi|pemeri|majmuk)|imbuhan|ejaan|tatabahasa|tukarkan", _cq, re.I)) or (_EDIT_RE.search(_cq) and len(_cq.split()) <= 14):
++                return _clar
++        elif _EDIT_RE.search(_cq) and len(_cq.split()) <= 14:
++            try:
++                _tr = "\n".join(("Pengguna: " if h.get("role") == "user" else "Pembantu: ") + " ".join(str(h.get("content", "")).split())[:600] for h in _hist[-6:])
++                _ed, _eu2 = await asyncio.wait_for(app.state.svc.llm.chat([s.general_model], [{"role": "system", "content": EDIT_SYSTEM}, {"role": "user", "content": "Perbualan:\n" + _tr + "\n\nArahan pengubahsuaian: " + _cq}], False), 15)
++                if _ed and _ed.strip():
++                    return ChatResponse(answer=_ed.strip(), intent="CONTEXT_EDIT", model_used=_eu2, retrieval_source="language_evaluation", response_time_ms=0)
++            except Exception:
++                pass
++        elif _EX_RE.search(_cq.strip()):
++            try:
++                _hu = [h for h in _hist if h.get("role") == "user"]
++                _ha = [h for h in _hist if h.get("role") != "user"]
++                _ctxt = "Soalan terakhir pengguna: %s\nJawapan terakhir: %s\nPermintaan: %s" % (str((_hu[-1] if _hu else {}).get("content", ""))[:400], str((_ha[-1] if _ha else {}).get("content", ""))[:500], _cq)
++                _ea, _eu = await asyncio.wait_for(app.state.svc.llm.chat([s.general_model], [{"role": "system", "content": EXAMPLE_SYSTEM}, {"role": "user", "content": _ctxt}], False), 15)
++                if _ea and _ea.strip():
++                    return ChatResponse(answer=_ea.strip(), intent="FOLLOWUP_EXAMPLE", model_used=_eu, retrieval_source="language_evaluation", response_time_ms=0)
++            except Exception:
++                pass
++        elif _needs_ctx(_cq):
++            try:
++                _rw = await _ctx_rewrite(app.state.svc.llm, s.general_model, sanitize_history(_hist), _cq)
++            except Exception:
++                _rw = ""
++            if "TIDAK_JELAS" in (_rw or ""):
++                return _clar
++            if _rw and 3 <= len(_rw) <= 500:
++                req = req.model_copy(update={"question": _rw, "history": []})
++        for _rx, _ans in _OVR:
++            if _rx.search(req.question or ""):
++                return ChatResponse(answer=_ans, intent="CURATED_RULE", model_used="curated-rules", retrieval_source="reviewed_dbp_rules", response_time_ms=0)
++        if _is_pemeri_eval(req.question or ""):
++            try:
++                _pt0 = time.perf_counter()
++                _hd2, _its2 = _split_marked(req.question or "")
++                _items = [(_k + 1, _t2) for _k, (_l2, _t2) in enumerate(_its2)] if len(_its2) >= 2 else _split_items(req.question)
++                async def _one(_n, _t):
++                    _d = _eval_item(_n, _t)
++                    if _d:
++                        return _d
++                    _a, _u = await asyncio.wait_for(app.state.svc.llm.chat([s.general_model], [{"role": "system", "content": PEMERI_SYSTEM}, {"role": "user", "content": "(%d) %s" % (_n, _t)}], False), 25)
++                    return (_a or "").strip()
++                if len(_items) >= 2:
++                    _outs = await asyncio.gather(*[_one(_n, _t) for _n, _t in _items], return_exceptions=True)
++                    _pans = "\n\n".join(_o if isinstance(_o, str) and _o else "(%d) Penilaian tidak dapat disiapkan dalam masa yang ditetapkan." % _items[_i][0] for _i, _o in enumerate(_outs))
++                    _pused = s.general_model
++                else:
++                    _pans, _pused = await asyncio.wait_for(app.state.svc.llm.chat([s.general_model], [{"role": "system", "content": PEMERI_SYSTEM}, {"role": "user", "content": req.question}], False), 25)
++                if _pans and _pans.strip():
++                    return ChatResponse(answer=_pans.strip(), intent="LANGUAGE_EVALUATION", model_used=_pused, retrieval_source="language_evaluation", response_time_ms=(time.perf_counter() - _pt0) * 1000)
++            except Exception:
++                pass
++        if _PASSAGE_RE.search(req.question or "") and len(req.question or "") >= 40:
++            try:
++                _qt0 = time.perf_counter()
++                _qans, _qused = await asyncio.wait_for(app.state.svc.llm.chat([s.general_model], [{"role": "system", "content": PASSAGE_SYSTEM}, {"role": "user", "content": req.question}], False), 25)
++                if _qans and _qans.strip():
++                    return ChatResponse(answer=_qans.strip(), intent="LANGUAGE_ERROR_CHECK", model_used=_qused, retrieval_source="user_text", response_time_ms=(time.perf_counter() - _qt0) * 1000)
++            except Exception:
++                pass
++        if _WX1.search(req.question or "") and _WX2.search(req.question or ""):
++            return ChatResponse(answer=WX_ANSWER, intent="REALTIME_UNAVAILABLE", model_used="none", retrieval_source="none", response_time_ms=0)
++        if _is_pqa(req):
++            try:
++                _qt1 = time.perf_counter()
++                _qa, _qu = await asyncio.wait_for(app.state.svc.llm.chat([s.general_model], [{"role": "system", "content": PQA_SYSTEM}, {"role": "user", "content": ((("Teks: " + req.context + "\n\n") if req.context else "") + req.question)}], False), 25)
++                if _qa and _qa.strip():
++                    return ChatResponse(answer=_qa.strip(), intent="READING_COMPREHENSION", model_used=_qu, retrieval_source="user_passage", response_time_ms=(time.perf_counter() - _qt1) * 1000)
++            except Exception:
++                pass
+         # Explicit supplied-text operations bypass history, caches and retrieval.
+         task = text_task(req.question, req.context)
+         if task and req.image is None:
+@@ -2637,7 +3337,15 @@
+                     insufficient_context=insufficient, contexts=[], conversation_id=req.conversation_id)
+             req = req.model_copy(update={"history":[h for h in req.history if not request_rejection(str(h.get("content", "")))]})
+             result = await asyncio.wait_for(app.state.svc.chat(req), s.request_timeout_s)
+-            return result.model_copy(update={"answer":present_answer(result.answer, supplied_text=result.retrieval_source == "user_passage")})
++            _out = result.model_copy(update={"answer":present_answer(result.answer, supplied_text=result.retrieval_source == "user_passage")})
++            if (_PET_RE.search(_out.answer or "") or (_REC_RE.search(req.question or "") and _NAME_RE.search(_out.answer or ""))) and _out.retrieval_source not in ("user_passage", "user_text") and not _has_supplied_text(req):
++                try:
++                    _na = await _deleak(app.state.svc.llm, s.general_model, req.question, _out.answer)
++                    if _na:
++                        _out = _out.model_copy(update={"answer": _na})
++                except Exception:
++                    pass
++            return _out
+         except ImageInputError as e:
+             raise HTTPException(status_code=422, detail=str(e))
+         except VisionError as e:

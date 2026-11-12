@@ -1,0 +1,1 @@
+if any(c.isalpha() and 'LATIN' not in unicodedata.name(c,'') for c in plain):return False

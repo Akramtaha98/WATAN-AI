@@ -1,0 +1,14 @@
+#!/bin/bash
+R=/home/akramtaha/wantan-production-candidate
+W=/home/akram/watan-gpu0
+cd $W/app
+export CUDA_VISIBLE_DEVICES=0 PYTHONDONTWRITEBYTECODE=1 PORT=8502
+export GATEWAY_TOKEN=$(cat $W/gateway_token) REQUIRE_GATEWAY_TOKEN=true
+export VLLM_BASE_URL=http://127.0.0.1:8092/v1
+export CHROMA_PERSIST_DIR=/home/akram/akramtaha-import/warisan_project/data/chroma_db
+export DBP_COLLECTION=dbp_khidmatnasihat_bge_m3_atomic
+export FEEDBACK_PATH=$W/feedback.sqlite3
+export WEB_AUTO_INDEX=false SEMANTIC_CACHE_ENABLED=false REQUEST_TIMEOUT_S=15
+export RAG_DEVICE=cuda RAG_USE_FP16=true TOKENIZERS_PARALLELISM=false DBP_PROMPT_MODE=compact WEB_REQUIRE_MALAY=true
+[ -f "$W/tavily.env" ] && . "$W/tavily.env"
+exec /home/akramtaha/rag_env/bin/python -m uvicorn api.main:app --host 127.0.0.1 --port 8502 --workers 1

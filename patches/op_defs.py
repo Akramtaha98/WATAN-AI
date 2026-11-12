@@ -1,0 +1,5 @@
+_MY_FUNC = frozenset('apa apakah siapa siapakah kenapa kenapakah mengapa mengapakah bila bilakah bagaimana bagaimanakah macam macamana camana mana manakah berapa adakah betulkah boleh tolong terangkan jelaskan berikan senaraikan bezakan beza perbezaan maksud erti makna peribahasa pantun gurindam ungkapan simpulan bahasa ejaan baku kita kami saya aku awak anda kamu dia mereka ini itu yang dan atau untuk dengan dalam pada dari daripada ke di adalah ialah tidak bukan tak nak kena pasal sebab kerana jika kalau supaya agar sudah telah belum akan sedang masih lagi juga hanya sahaja semua setiap para beberapa antara oleh kepada tentang mengenai guna gunakan sebagai'.split())
+_MY_QSTART = re.compile(r"^\W*(?:apa|apakah|siapa|siapakah|kenapa|mengapa|bila|bilakah|bagaimana|bagaimanakah|macam\s*mana|camana|berapa|mana|manakah|adakah|betulkah|boleh|tolong|terangkan|jelaskan|berikan|senaraikan|bezakan|pasal\s+apa|kat\s+mana|ke\s+mana|di\s+mana)\b", re.I)
+def _malay_ratio(t):
+    ws = [w.lower() for w in re.findall(r"[^\W\d_]+", t)]
+    return (sum(1 for w in ws if w in _MY_FUNC) / len(ws)) if ws else 0.0

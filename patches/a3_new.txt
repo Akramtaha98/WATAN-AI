@@ -1,0 +1,4 @@
+if _FOREIGN_START.search(unquoted or plain):return False
+    _u = unquoted or plain
+    _uw = re.findall(r'[^\W\d_]+', _u)
+    if len(_uw) >= 2 and ((_MY_QSTART.search(_u) and _malay_ratio(_u) >= 0.3) or (len(_uw) >= 3 and _malay_ratio(_u) >= 0.35)):return True

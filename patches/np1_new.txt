@@ -1,0 +1,4 @@
+    if a == 'tidak' and len(w) > 1 and (w[1] in _PEM_ADJ or (w[1] in _PEM_ADV and len(w) > 2 and w[2] in _PEM_ADJ)):
+        return 'negadj'
+    if a in _PEM_NEG:
+        return 'neg'

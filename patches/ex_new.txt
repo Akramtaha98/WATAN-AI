@@ -1,0 +1,11 @@
+elif _EX_RE.search(_cq.strip()):
+            try:
+                _hu = [h for h in _hist if h.get("role") == "user"]
+                _ha = [h for h in _hist if h.get("role") != "user"]
+                _ctxt = "Soalan terakhir pengguna: %s\nJawapan terakhir: %s\nPermintaan: %s" % (str((_hu[-1] if _hu else {}).get("content", ""))[:400], str((_ha[-1] if _ha else {}).get("content", ""))[:500], _cq)
+                _ea, _eu = await asyncio.wait_for(app.state.svc.llm.chat([s.general_model], [{"role": "system", "content": EXAMPLE_SYSTEM}, {"role": "user", "content": _ctxt}], False), 15)
+                if _ea and _ea.strip():
+                    return ChatResponse(answer=_ea.strip(), intent="FOLLOWUP_EXAMPLE", model_used=_eu, retrieval_source="language_evaluation", response_time_ms=0)
+            except Exception:
+                pass
+        elif _needs_ctx(_cq):

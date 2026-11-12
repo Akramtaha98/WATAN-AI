@@ -1,0 +1,3 @@
+        _cm = _CATAT_RE.match(req.question or "")
+        if _cm and len(_cm.group(1).strip()) >= 8:
+            return ChatResponse(answer="Baik, maklumat telah dicatat: " + _cm.group(1).strip(), intent="CONTEXT_NOTE", model_used="rule-based", retrieval_source="none", response_time_ms=0)

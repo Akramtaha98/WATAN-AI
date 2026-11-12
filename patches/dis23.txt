@@ -1,0 +1,6 @@
+        _dq = req.question or ""
+        _dsrc = _qm.group(1) if _qm else (_dq.split(":", 1)[1].strip() if ":" in _dq else "")
+        if _dsrc and (_DISAMB_RE.search(_dq) or _TWO_RE.search(_dq)):
+            _dt = _disamb_tpl(_dsrc)
+            if _dt:
+                return ChatResponse(answer=_dt, intent="LANGUAGE_EVALUATION", model_used="rule-based", retrieval_source="user_text", response_time_ms=0)

@@ -1,0 +1,9 @@
+elif _EDIT_RE.search(_cq) and len(_cq.split()) <= 14:
+            try:
+                _tr = "\n".join(("Pengguna: " if h.get("role") == "user" else "Pembantu: ") + " ".join(str(h.get("content", "")).split())[:600] for h in _hist[-6:])
+                _ed, _eu2 = await asyncio.wait_for(app.state.svc.llm.chat([s.general_model], [{"role": "system", "content": EDIT_SYSTEM}, {"role": "user", "content": "Perbualan:\n" + _tr + "\n\nArahan pengubahsuaian: " + _cq}], False), 15)
+                if _ed and _ed.strip():
+                    return ChatResponse(answer=_ed.strip(), intent="CONTEXT_EDIT", model_used=_eu2, retrieval_source="language_evaluation", response_time_ms=0)
+            except Exception:
+                pass
+        elif _EX_RE.search(_cq.strip()):

@@ -1,0 +1,18 @@
+        _bn = _bul_count(req.question or "")
+        if _bn:
+            _q2 = _BUL_RE.sub("", req.question or "").strip(" ,.;")
+            if len(_q2) >= 5:
+                _r2 = await process_chat(req.model_copy(update={"question": _q2}))
+                _ans2 = _r2.answer or ""
+                try:
+                    _ba, _bu = await asyncio.wait_for(app.state.svc.llm.chat([s.general_model], [{"role": "system", "content": BULLET_SYSTEM.replace("{N}", str(_bn))}, {"role": "user", "content": "Soalan: " + _q2 + "\n\nJawapan: " + _ans2}], False), 15)
+                except Exception:
+                    _ba = ""
+                _bl = [x.strip() for x in (_ba or "").splitlines() if x.strip().startswith("- ")]
+                if len(_bl) < _bn:
+                    _sn = [x.strip() for x in _re_c.split(r"(?<=[.!?])\s+", _ans2) if x.strip()]
+                    _bl = ["- " + x for x in _sn[:_bn]]
+                return _r2.model_copy(update={"answer": "\n".join(_bl[:_bn])})
+        _mo = _morph_answer(req.question or "")
+        if _mo:
+            return ChatResponse(answer=_mo, intent="CURATED_RULE", model_used="curated-rules", retrieval_source="reviewed_dbp_rules", response_time_ms=0)

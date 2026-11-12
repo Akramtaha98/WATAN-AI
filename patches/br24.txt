@@ -1,0 +1,13 @@
+if _its and _PASH_RE.search(_hd) and re.search(r"tukar|ubah|jadikan|bentuk", _hd, re.I) and not _perintah_task(_hd, [t for _l, t in _its]):
+    _lab = "Ayat aktif" if (re.search(r"\baktif\b", _hd, re.I) and not re.search(r"\bpasif\b", _hd, re.I)) else "Ayat pasif"
+    async def _cv(t):
+        try:
+            a, _u = await asyncio.wait_for(app.state.svc.llm.chat([s.general_model], [{"role": "system", "content": _PASIF_SYS}, {"role": "user", "content": "Arahan: " + _hd + "\nAyat: " + t}], False), 20)
+            return " ".join((a or "").split()).strip(chr(34) + chr(39))
+        except Exception:
+            return ""
+    _res = await asyncio.gather(*[_cv(t) for _l, t in _its])
+    if all(_res):
+        return ChatResponse(answer="\n\n".join(str(l) + " " + t + "\n" + _lab + ": " + r for (l, t), r in zip(_its, _res)), intent="LANGUAGE_EVALUATION", model_used="llm-per-item", retrieval_source="user_text", response_time_ms=0)
+if _its and _FIXH_RE.search(_hd) and not _NOFIX_RE.search(_hd):
+    return ChatResponse(answer=_fix_list(_its), intent="LANGUAGE_EVALUATION", model_used="rule-based", retrieval_source="language_evaluation", response_time_ms=0)

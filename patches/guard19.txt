@@ -1,0 +1,12 @@
+        _qm = _QUOT_RE.search(req.question or "")
+        if _qm and _JUDGE_RE.search(req.question or "") and _PEM_RE.search(_qm.group(1)):
+            _ev = _eval_item(1, _qm.group(1).strip())
+            if _ev:
+                return ChatResponse(answer=_ev.replace('(1) ', '', 1), intent="LANGUAGE_EVALUATION", model_used="rule-based", retrieval_source="language_evaluation", response_time_ms=0)
+        if _qm and _DISAMB_RE.search(req.question or ""):
+            try:
+                _da, _du = await asyncio.wait_for(app.state.svc.llm.chat([s.general_model], [{"role": "system", "content": DISAMB_SYSTEM}, {"role": "user", "content": "Ayat: " + _qm.group(1)}], False), 15)
+                if _da and _da.strip():
+                    return ChatResponse(answer=_da.strip(), intent="LANGUAGE_EVALUATION", model_used=_du, retrieval_source="user_text", response_time_ms=0)
+            except Exception:
+                pass

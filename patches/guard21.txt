@@ -1,0 +1,10 @@
+        _hd, _its = _split_marked(req.question or "")
+        if _its:
+            if _perintah_task(_hd, [t for _l, t in _its]):
+                return ChatResponse(answer="\n\n".join(_fmt_perintah(l, t) for l, t in _its), intent="LANGUAGE_EVALUATION", model_used="rule-based", retrieval_source="language_evaluation", response_time_ms=0)
+            if _ERR_CUE.search(_hd):
+                _eo = _err_report(_its, _hd)
+                if _eo:
+                    return ChatResponse(answer=_eo, intent="LANGUAGE_EVALUATION", model_used="rule-based", retrieval_source="user_text", response_time_ms=0)
+        elif _qm and _perintah_task(req.question or "", [_qm.group(1)]):
+            return ChatResponse(answer=_fmt_perintah("", _qm.group(1)), intent="LANGUAGE_EVALUATION", model_used="rule-based", retrieval_source="language_evaluation", response_time_ms=0)
